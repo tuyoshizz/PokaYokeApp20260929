@@ -56,8 +56,8 @@
                     android:minWidth="0dp"
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
-                    android:text="戻る"
-                    android:textSize="8sp"
+                    android:text="メニュー"
+                    android:textSize="6sp"
                     app:layout_constraintTop_toTopOf="@+id/modeText" />
 
                 <Button
@@ -69,20 +69,44 @@
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
                     android:text="棚マップ"
-                    android:textSize="10sp"
+                    android:textSize="7sp"
                     app:layout_constraintTop_toTopOf="@+id/modeText" />
 
             </LinearLayout>
 
-            <!-- 親品番リセット -->
-            <Button
-                android:id="@+id/resetParentButton"
+            <!-- リセットボタン -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="親品番リセット"
-                android:textSize="10sp"
-                android:minWidth="0dp"
-                android:layout_marginTop="6dp" />
+                android:orientation="horizontal">
+
+                <!-- 全てリセット：1秒長押し -->
+                <Button
+                    android:id="@+id/resetParentButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="段替用\nリセット"
+                    android:textSize="7sp"
+                    android:gravity="center"
+                    android:backgroundTint="#4CAF50"
+                    android:textColor="#FFFFFF" />
+
+                <!-- 照合リセット：通常タップ -->
+                <Button
+                    android:id="@+id/resetMatchButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minWidth="0dp"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:text="照合\nリセット"
+                    android:textSize="7sp"
+                    android:backgroundTint="#3F35C1"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
+
+
 
         </LinearLayout>
 

@@ -28,22 +28,20 @@
         android:orientation="vertical"
         android:gravity="center">
 
-        <!-- ピッキングモード廃止
-        <Button
-            android:id="@+id/btnPicking"
-            android:text="ﾋﾟｯｷﾝｸﾞ兼返却モード"
-            android:textSize="10sp"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:layout_margin="8dp"/>
-            -->
+<!--        <Button-->
+<!--            android:id="@+id/btnPicking"-->
+<!--            android:text="ﾋﾟｯｷﾝｸﾞ兼返却モード"-->
+<!--            android:textSize="10sp"-->
+<!--            android:layout_width="200dp"-->
+<!--            android:layout_height="wrap_content"-->
+<!--            android:layout_margin="8dp"/>-->
 
-        <Button
-            android:id="@+id/btnReturn"
-            android:text="段替えモード"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:layout_margin="8dp"/>
+<!--        <Button-->
+<!--            android:id="@+id/btnReturn"-->
+<!--            android:text="段替えモード"-->
+<!--            android:layout_width="200dp"-->
+<!--            android:layout_height="wrap_content"-->
+<!--            android:layout_margin="8dp"/>-->
 
 
         <Button
@@ -53,19 +51,19 @@
             android:text="標準モード"
             android:layout_margin="8dp" />
 
-        <Button
-            android:id="@+id/btnBuy"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:text="買物モード"
-            android:layout_margin="8dp" />
+<!--        <Button-->
+<!--            android:id="@+id/btnBuy"-->
+<!--            android:layout_width="200dp"-->
+<!--            android:layout_height="wrap_content"-->
+<!--            android:text="買物モード"-->
+<!--            android:layout_margin="8dp" />-->
 
-        <Button
-            android:id="@+id/btnSupply"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:text="供給モード"
-            android:layout_margin="8dp" />
+<!--        <Button-->
+<!--            android:id="@+id/btnSupply"-->
+<!--            android:layout_width="200dp"-->
+<!--            android:layout_height="wrap_content"-->
+<!--            android:text="供給モード"-->
+<!--            android:layout_margin="8dp" />-->
 
         <Button
             android:id="@+id/btnStore"

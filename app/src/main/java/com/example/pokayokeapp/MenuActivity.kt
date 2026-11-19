@@ -43,47 +43,47 @@ class MenuActivity : AppCompatActivity() {
             )
         }
 
-        // 段替えモード
-        binding.btnReturn.setOnClickListener {
-            HistoryManager.addHistory(
-                this,
-                mode = "段替え",
-                action = "段替えモード開始",
-                method = "-"
-            )
+//        // 段替えモード
+//        binding.btnReturn.setOnClickListener {
+//            HistoryManager.addHistory(
+//                this,
+//                mode = "段替え",
+//                action = "段替えモード開始",
+//                method = "-"
+//            )
+//
+//            startActivity(
+//                Intent(this, DangaeActivity::class.java)
+//            )
+//        }
 
-            startActivity(
-                Intent(this, DangaeActivity::class.java)
-            )
-        }
+//        // 買物モード
+//        binding.btnBuy.setOnClickListener {
+//            HistoryManager.addHistory(
+//                this,
+//                mode = "買物",
+//                action = "買物モード開始",
+//                method = "-"
+//            )
+//
+//            startActivity(
+//                Intent(this, BuyActivity::class.java)
+//            )
+//        }
 
-        // 買物モード
-        binding.btnBuy.setOnClickListener {
-            HistoryManager.addHistory(
-                this,
-                mode = "買物",
-                action = "買物モード開始",
-                method = "-"
-            )
-
-            startActivity(
-                Intent(this, BuyActivity::class.java)
-            )
-        }
-
-        // 供給モード
-        binding.btnSupply.setOnClickListener {
-            HistoryManager.addHistory(
-                this,
-                mode = "供給",
-                action = "供給モード開始",
-                method = "-"
-            )
-
-            startActivity(
-                Intent(this, SupplyActivity::class.java)
-            )
-        }
+//        // 供給モード
+//        binding.btnSupply.setOnClickListener {
+//            HistoryManager.addHistory(
+//                this,
+//                mode = "供給",
+//                action = "供給モード開始",
+//                method = "-"
+//            )
+//
+//            startActivity(
+//                Intent(this, SupplyActivity::class.java)
+//            )
+//        }
 
         // 部品格納モード
         binding.btnStore.setOnClickListener {

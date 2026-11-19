@@ -36,6 +36,7 @@
     import android.os.Vibrator
     import android.widget.AdapterView
     import android.widget.Spinner
+    import android.view.MotionEvent
 
     class PracticalActivity : AppCompatActivity() {
 
@@ -47,6 +48,10 @@
 
         private var cameraProvider: ProcessCameraProvider? = null
         private var isCameraRunning = false
+
+        // カメラセッション管理（古い解析結果の無効化）
+        @Volatile
+        private var cameraSessionId = 0
 
         @Volatile
         private var isScanRequested = false
@@ -167,7 +172,7 @@
                 "parent" to "親品番",
                 "reset" to "リセット",
                 "parent_part" to "親品番",
-                "back" to "戻る",
+                "back" to "メニュー",
                 "map" to "マップ",
                 "standard" to "標準",
                 "unknown" to "名前未登録",
@@ -184,7 +189,9 @@
                 "check_in_progress" to "子かんばんチェック中です\n必要枚数分のQRを読み取ってください",
 
                 "check_excluded" to "段替えチェック対象外の子かんばんです",
-                "not_check_target" to "この親品番のチェック対象ではありません"
+                "not_check_target" to "この親品番のチェック対象ではありません",
+                "match_reset" to "照合\nリセット",
+                "reset_all" to "全て\nリセット",
             ),
 
             "en" to mapOf(
@@ -207,7 +214,7 @@
                 "parent" to "Parent Part No.",
                 "reset" to "Reset",
                 "parent_part" to "Parent Part No.",
-                "back" to "Back",
+                "back" to "menu",
                 "map" to "Map",
                 "standard" to "Standard",
                 "unknown" to "Unknown",
@@ -224,7 +231,9 @@
                 "check_in_progress" to "Kanban check in progress.Please\n scan the required number of QR codes",
 
                 "check_excluded" to "This child kanban is not included in the changeover check",
-                "not_check_target" to "This item is not a check target for the selected parent part number"
+                "not_check_target" to "This item is not a check target for the selected parent part number",
+                "match_reset" to "Match Reset",
+                "reset_all" to "Reset All",
             ),
 
             "km" to mapOf(
@@ -247,7 +256,7 @@
                 "parent" to "លេខផលិតផលមេ",
                 "reset" to "កំណត់ឡើងវិញ",
                 "parent_part" to "លេខផលិតផលមេ",
-                "back" to "ត្រឡប់ក្រោយ",
+                "back" to "ម៉ឺនុយ",
                 "map" to "ផែនទី",
                 "standard" to "ស្តង់ដារ",
                 "unknown" to "មិនស្គាល់ឈ្មោះ",
@@ -264,7 +273,9 @@
                 "check_in_progress" to "កំពុងត្រួតពិនិត្យកាន់បាន\nសូមស្កេន QR កូដតាមចំនួនដែលត្រូវការ",
 
                 "check_excluded" to "កាន់បានគ្រឿងបន្លាស់នេះមិនស្ថិតក្នុងការត្រួតពិនិត្យប្តូរម៉ូដែលទេ",
-                "not_check_target" to "ធាតុនេះមិនស្ថិតក្នុងគោលដៅត្រួតពិនិត្យសម្រាប់លេខផលិតផលមេនេះទេ"
+                "not_check_target" to "ធាតុនេះមិនស្ថិតក្នុងគោលដៅត្រួតពិនិត្យសម្រាប់លេខផលិតផលមេនេះទេ",
+                "match_reset" to "ផ្គូផ្គង\nឡើងវិញ",
+                "reset_all" to "ទាំងអស់\nឡើងវិញ",
             )
         )
 
@@ -329,7 +340,8 @@
             binding.modeText.text = t("standard")
             binding.readButton.text = t("read")
             binding.backButton.text = t("back")
-            binding.resetParentButton.text = t("reset")
+            binding.resetParentButton.text = t("reset_all")
+            binding.resetMatchButton.text = t("match_reset")
             binding.shelfMapButton.text = t("map")
 
             binding.parentCodeText.text =
@@ -476,11 +488,100 @@
                 requestScan()
             }
 
-    // リセットボタンの表示と動作
-            binding.resetParentButton.text = t("reset")
-            binding.resetParentButton.setOnClickListener {
+// =========================================================
+// 照合リセットボタン
+// =========================================================
+
+            binding.resetMatchButton.text = t("match_reset")
+
+            binding.resetMatchButton.setOnClickListener {
+
                 mainHandler.removeCallbacks(clearCompletionRunnable)
+
+                resetMatchState()
+
+                Toast.makeText(
+                    this,
+                    "照合データをリセットしました",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+
+// =========================================================
+// 全てリセットボタン
+// 1秒長押しで実行
+// =========================================================
+
+            binding.resetParentButton.text = t("reset_all")
+
+            var longPressTriggered = false
+
+            val resetAllRunnable = Runnable {
+
+                longPressTriggered = true
+
+                mainHandler.removeCallbacks(clearCompletionRunnable)
+
                 resetPracticalState()
+
+                Toast.makeText(
+                    this,
+                    "全てのデータをリセットしました",
+                    Toast.LENGTH_SHORT
+                ).show()
+
+                Log.d(TAG, "全てリセット実行")
+            }
+
+            binding.resetParentButton.setOnTouchListener { view, event ->
+
+                when (event.action) {
+
+                    MotionEvent.ACTION_DOWN -> {
+
+                        longPressTriggered = false
+
+                        // 1秒後に全てリセット
+                        mainHandler.postDelayed(
+                            resetAllRunnable,
+                            1000L
+                        )
+
+                        true
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+
+                        // ボタンの外に指が移動したらキャンセル
+                        if (
+                            event.x < 0 ||
+                            event.y < 0 ||
+                            event.x > view.width ||
+                            event.y > view.height
+                        ) {
+                            mainHandler.removeCallbacks(resetAllRunnable)
+                        }
+
+                        true
+                    }
+
+                    MotionEvent.ACTION_UP -> {
+
+                        // 指を離したら長押し処理を解除
+                        mainHandler.removeCallbacks(resetAllRunnable)
+
+                        true
+                    }
+
+                    MotionEvent.ACTION_CANCEL -> {
+
+                        mainHandler.removeCallbacks(resetAllRunnable)
+
+                        true
+                    }
+
+                    else -> true
+                }
             }
 
             binding.shelfMapButton.setOnClickListener {
@@ -926,11 +1027,21 @@
 
             try {
                 toneGenerator?.startTone(
-                    ToneGenerator.TONE_PROP_ACK,
-                    250
+                    ToneGenerator.TONE_DTMF_5,
+                    100
                 )
+
+                mainHandler.postDelayed({
+                    if (!isFinishing && !isDestroyed) {
+                        toneGenerator?.startTone(
+                            ToneGenerator.TONE_DTMF_9,
+                            180
+                        )
+                    }
+                }, 120L)
+
             } catch (e: Exception) {
-                Log.e(TAG, "完了音再生失敗", e)
+                Log.e(TAG, "GO音再生失敗", e)
             }
         }
 
@@ -939,18 +1050,18 @@
     // 照合不一致音
     // =========================================================
 
-    private fun playNgSound() {
-        if (!ENABLE_NG_SOUND) return
+        private fun playNgSound() {
+            if (!ENABLE_NG_SOUND) return
 
-        try {
-            toneGenerator?.startTone(
-                ToneGenerator.TONE_PROP_NACK,
-                400
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "NG音再生失敗", e)
+            try {
+                toneGenerator?.startTone(
+                    ToneGenerator.TONE_CDMA_ABBR_ALERT,
+                    500
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "NG音再生失敗", e)
+            }
         }
-    }
 
     // =========================================================
     // 照合不一致時のバイブレーション
@@ -1041,8 +1152,17 @@
 
             val scanner = BarcodeScanning.getClient()
 
+            // 現在のカメラセッション番号
+            val currentSessionId = cameraSessionId
+
             analysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                if (!isScanRequested || isProcessingScan) {
+
+                // 古いカメラセッションなら破棄
+                if (
+                    currentSessionId != cameraSessionId ||
+                    !isScanRequested ||
+                    isProcessingScan
+                ) {
                     imageProxy.close()
                     return@setAnalyzer
                 }
@@ -1062,51 +1182,22 @@
                 )
 
                 scanner.process(image)
+
                     .addOnSuccessListener { barcodes ->
 
-                        Log.d(TAG, "検出バーコード数=${barcodes.size}")
-
-                        for (barcode in barcodes) {
-
-                            Log.d(TAG, "QR形式=${barcode.format}")
-                            Log.d(TAG, "rawValue=[${barcode.rawValue}]")
-                            Log.d(TAG, "displayValue=[${barcode.displayValue}]")
-
-                            val bytes = barcode.rawBytes
-
-                            if (bytes != null) {
-                                Log.d(
-                                    TAG,
-                                    "rawBytes=${bytes.joinToString(" ") {
-                                        "%02X".format(it)
-                                    }}"
-                                )
-
-                                // UTF-8として変換した場合
-                                Log.d(
-                                    TAG,
-                                    "UTF-8=${String(bytes, Charsets.UTF_8)}"
-                                )
-
-                                // Shift_JISとして変換した場合
-                                Log.d(
-                                    TAG,
-                                    "Shift_JIS=${
-                                        String(
-                                            bytes,
-                                            java.nio.charset.Charset.forName("Shift_JIS")
-                                        )
-                                    }"
-                                )
-                            }
+                        // バックグラウンド移行前の解析結果は無視
+                        if (currentSessionId != cameraSessionId) {
+                            return@addOnSuccessListener
                         }
 
-    // QRコードの読み取り結果を取得
-    // rawValueがnullの場合はdisplayValueを使用する
+                        if (!isScanRequested) {
+                            return@addOnSuccessListener
+                        }
+
                         val code = barcodes
                             .firstOrNull {
-                                !it.displayValue.isNullOrBlank() ||
-                                        !it.rawValue.isNullOrBlank()
+                                !it.rawValue.isNullOrBlank() ||
+                                        !it.displayValue.isNullOrBlank()
                             }
                             ?.let {
                                 it.rawValue ?: it.displayValue
@@ -1114,48 +1205,53 @@
                             ?.trim()
                             .orEmpty()
 
-                        Log.d(TAG, "最終QR読み取り結果=[$code]")
+                        Log.d(TAG, "QR読み取り結果=[$code]")
 
-                        // QRコードの文字コードを確認
-                        Log.d(
-                            TAG,
-                            "QR文字コード=" + code.map {
-                                "%04X".format(it.code)
-                            }.joinToString(" ")
-                        )
+                        if (code.isNotEmpty()) {
 
-                        // GS（グループ区切り）が存在するか確認
-                        Log.d(
-                            TAG,
-                            "GS存在確認=${code.contains('\u001D')}"
-                        )
-
-                        // QRコード内のGSを見やすく表示
-                        Log.d(
-                            TAG,
-                            "GS置換表示=${code.replace("\u001D", "[GS]")}"
-                        )
-
-                        if (code.isNotEmpty() && isScanRequested) {
                             isScanRequested = false
 
                             runOnUiThread {
+
+                                // セッションが変わっていたら処理しない
+                                if (
+                                    currentSessionId != cameraSessionId ||
+                                    isFinishing ||
+                                    isDestroyed
+                                ) {
+                                    return@runOnUiThread
+                                }
+
                                 try {
                                     processScannedCode(code)
+
                                 } catch (e: Exception) {
+
                                     Log.e(TAG, "QRコード処理失敗", e)
+
                                 } finally {
+
                                     finishScanButton()
                                 }
                             }
                         }
                     }
+
                     .addOnFailureListener { e ->
-                        Log.e(TAG, "QR解析失敗", e)
+
+                        if (currentSessionId == cameraSessionId) {
+                            Log.e(TAG, "QR解析失敗", e)
+                        }
                     }
+
                     .addOnCompleteListener {
+
                         imageProxy.close()
-                        isProcessingScan = false
+
+                        // 現在のセッションだけ状態を解除
+                        if (currentSessionId == cameraSessionId) {
+                            isProcessingScan = false
+                        }
                     }
             }
 
@@ -1206,6 +1302,13 @@
 
         if (children.isNullOrEmpty()) {
             parentCode = ""
+
+            // 親かんばん読み取り不一致音
+            playNgSound()
+
+            // バイブレーション
+            vibrateNg()
+
             selectedChildCode = ""
             isParentConfirmed = false
 
@@ -1234,6 +1337,10 @@
         parentCode = extractedCode
 
         selectedChildCode = ""
+
+        // 親かんばん読み取り成功音
+        playOkSound()
+
         selectedChildName = ""
         selectedLocationNumber = ""
         selectedSupplyNumber = ""
@@ -1317,6 +1424,12 @@
 
             binding.statusText.text = t("check_excluded")
 
+            // NG音
+            playNgSound()
+
+            // バイブレーション
+            vibrateNg()
+
             Toast.makeText(
                 this,
                 t("not_check_target"),
@@ -1343,6 +1456,12 @@
             binding.statusText.text =
                 "この子かんばんは必要枚数分チェック済みです"
 
+            // NG音
+            playNgSound()
+
+            // バイブレーション
+            vibrateNg()
+
             Toast.makeText(
                 this,
                 "この子かんばんはチェック済みです",
@@ -1353,6 +1472,9 @@
         }
 
         scannedKanbanCounts[childKey] = scannedCount + 1
+
+        // GO音
+        playOkSound()
 
         HistoryManager.addHistory(
             this,
@@ -1834,6 +1956,78 @@
         }
 
 
+        // =========================================================
+// 照合リセット
+// 親品番・子かんばんチェック状態は維持する
+// =========================================================
+
+        private fun resetMatchState() {
+
+            // 読み取り状態解除
+            isScanRequested = false
+
+            // 1回目の読み取り情報を削除
+            selectedChildCode = ""
+            selectedChildName = ""
+            selectedLocationNumber = ""
+            selectedSupplyNumber = ""
+
+            // 1回目のQR種類を削除
+            firstScanType = ""
+
+            // 完了表示タイマーを解除
+            mainHandler.removeCallbacks(clearCompletionRunnable)
+
+            // 親品番が確定している場合
+            if (isParentConfirmed) {
+
+                // 子かんばんチェック中の場合は維持
+                if (isKanbanCheckMode) {
+
+                    showKanbanCheckProgress()
+
+                } else {
+
+                    // 通常照合の待機状態に戻す
+                    binding.topCodeText.text = t("part_wait")
+
+                    topPanel.setBackgroundColor(Color.WHITE)
+
+                    binding.topCodeText.setTextColor(Color.BLACK)
+
+                    binding.bottomStatusText.text = ""
+
+                    binding.bottomStatusText.setTextColor(Color.BLACK)
+
+                    binding.statusText.text = t("next_part")
+                }
+
+            } else {
+
+                // 親品番未確定の場合
+                binding.topCodeText.text = t("parent_wait")
+
+                binding.statusText.text = t("parent_wait")
+
+                binding.bottomStatusText.text = ""
+
+                topPanel.setBackgroundColor(Color.WHITE)
+
+                binding.topCodeText.setTextColor(Color.BLACK)
+            }
+
+            // 読み取りボタンを有効化
+            binding.readButton.isEnabled = isExcelLoaded
+
+            binding.readButton.text = t("read")
+
+            Log.d(
+                TAG,
+                "照合リセット完了: 親品番=$parentCode, " +
+                        "子かんばんチェック中=$isKanbanCheckMode"
+            )
+        }
+
     // =========================================================
     // 初期状態に戻す
     // =========================================================
@@ -2052,36 +2246,98 @@
         }
 
 
-    // =========================================================
-    // Resume
-    // =========================================================
+// =========================================================
+// Resume：アプリ復帰時のカメラ再起動
+// =========================================================
 
-    override fun onResume() {
-        super.onResume()
+        override fun onResume() {
+            super.onResume()
 
-        if (::cameraExecutor.isInitialized) {
-            startCamera()
+            Log.d(TAG, "onResume: アプリ復帰")
+
+            // 読み取り状態を初期化
+            isScanRequested = false
+            isProcessingScan = false
+
+            // ボタンを待機状態に戻す
+            if (::binding.isInitialized) {
+
+                binding.readButton.isEnabled = isExcelLoaded
+                binding.readButton.text = t("read")
+            }
+
+            // カメラ再起動
+            if (::cameraExecutor.isInitialized) {
+
+                if (cameraProvider != null) {
+
+                    startCamera()
+
+                } else {
+
+                    // カメラプロバイダーが未取得の場合は再初期化
+                    if (
+                        ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        initCamera()
+                    }
+                }
+            }
         }
-    }
 
-    // =========================================================
-    // Pause
-    // =========================================================
+// =========================================================
+// Pause：ホーム・スリープ・画面遷移対策
+// =========================================================
 
-    override fun onPause() {
-        super.onPause()
+        override fun onPause() {
+            super.onPause()
 
-        isScanRequested = false
+            Log.d(TAG, "onPause: カメラ停止処理開始")
 
-        cameraProvider?.unbindAll()
-        isCameraRunning = false
-    }
+            // 古いカメラセッションを無効化
+            cameraSessionId++
+
+            // QR読み取り要求を解除
+            isScanRequested = false
+
+            // QR解析中フラグを解除
+            isProcessingScan = false
+
+            // 読み取りボタンを待機状態に戻す
+            if (!isFinishing && !isDestroyed) {
+
+                binding.readButton.isEnabled = isExcelLoaded
+                binding.readButton.text = t("read")
+            }
+
+            // カメラ停止
+            try {
+                cameraProvider?.unbindAll()
+
+            } catch (e: Exception) {
+
+                Log.e(TAG, "カメラ停止失敗", e)
+            }
+
+            isCameraRunning = false
+
+            Log.d(TAG, "onPause: カメラ停止完了")
+        }
 
     // =========================================================
     // Destroy
     // =========================================================
 
         override fun onDestroy() {
+
+            cameraSessionId++
+
+            isScanRequested = false
+            isProcessingScan = false
+
             super.onDestroy()
 
             cameraProvider?.unbindAll()
