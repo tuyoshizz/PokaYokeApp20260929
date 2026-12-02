@@ -57,7 +57,7 @@
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
                     android:text="メニュー"
-                    android:textSize="6sp"
+                    android:textSize="10sp"
                     app:layout_constraintTop_toTopOf="@+id/modeText" />
 
                 <Button
@@ -69,7 +69,7 @@
                     android:paddingStart="0dp"
                     android:paddingEnd="0dp"
                     android:text="棚マップ"
-                    android:textSize="7sp"
+                    android:textSize="10sp"
                     app:layout_constraintTop_toTopOf="@+id/modeText" />
 
             </LinearLayout>
@@ -86,7 +86,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="段替用\nリセット"
-                    android:textSize="7sp"
+                    android:textSize="10sp"
                     android:gravity="center"
                     android:backgroundTint="#4CAF50"
                     android:textColor="#FFFFFF" />
@@ -101,7 +101,7 @@
                     android:paddingStart="2dp"
                     android:paddingEnd="2dp"
                     android:text="照合\nリセット"
-                    android:textSize="7sp"
+                    android:textSize="10sp"
                     android:backgroundTint="#3F35C1"
                     android:textColor="#FFFFFF" />
             </LinearLayout>
@@ -125,7 +125,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="親品番："
-        android:textSize="14sp"
+        android:textSize="20sp"
         android:textStyle="bold"
         android:textColor="#000000"
         android:padding="6dp" />
@@ -156,7 +156,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:text="部品QR待ち"
-                android:textSize="14sp"
+                android:textSize="20sp"
                 android:textStyle="bold"
                 android:textColor="#000000"
                 android:gravity="center"
@@ -183,7 +183,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:text=""
-                android:textSize="12sp"
+                android:textSize="20sp"
                 android:textStyle="bold"
                 android:textColor="#000000"
                 android:gravity="center" />
@@ -198,7 +198,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="親品番のQRコードを読み取ってください"
-        android:textSize="12sp"
+        android:textSize="20sp"
         android:textColor="#222222"
         android:gravity="center"
         android:minHeight="48dp"

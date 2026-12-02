@@ -4,6 +4,6 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:padding="16dp"
-    android:textSize="18sp"
+    android:textSize="26sp"
     android:background="@android:color/white"
     android:layout_marginBottom="8dp"/>
