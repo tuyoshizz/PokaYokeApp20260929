@@ -1,983 +1,966 @@
 
-    package com.example.pokayokeapp
+package com.example.pokayokeapp
 
-    import android.Manifest
-    import android.content.Intent
-    import android.content.pm.PackageManager
-    import android.graphics.Color
-    import android.os.Build
-    import android.os.Bundle
-    import android.os.Environment
-    import android.os.Handler
-    import android.os.Looper
-    import android.util.Log
-    import android.view.View
-    import android.widget.Toast
-    import androidx.appcompat.app.AppCompatActivity
-    import androidx.camera.core.CameraSelector
-    import androidx.camera.core.ImageAnalysis
-    import androidx.camera.core.Preview
-    import androidx.camera.lifecycle.ProcessCameraProvider
-    import androidx.core.app.ActivityCompat
-    import androidx.core.content.ContextCompat
-    import com.example.pokayokeapp.databinding.ActivityPracticalBinding
-    import com.google.mlkit.vision.barcode.BarcodeScanning
-    import com.google.mlkit.vision.common.InputImage
-    import org.apache.poi.ss.usermodel.Cell
-    import org.apache.poi.ss.usermodel.CellType
-    import org.apache.poi.xssf.usermodel.XSSFWorkbook
-    import java.io.File
-    import java.util.Locale
-    import java.util.concurrent.ExecutorService
-    import java.util.concurrent.Executors
-    import android.media.AudioManager
-    import android.media.ToneGenerator
-    import android.os.VibrationEffect
-    import android.os.Vibrator
-    import android.widget.AdapterView
-    import android.widget.Spinner
-    import android.view.MotionEvent
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.View
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.example.pokayokeapp.databinding.ActivityPracticalBinding
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import org.apache.poi.ss.usermodel.Cell
+import org.apache.poi.ss.usermodel.CellType
+import org.apache.poi.xssf.usermodel.XSSFWorkbook
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.widget.AdapterView
+import android.widget.Spinner
+import android.view.MotionEvent
 
-    class PracticalActivity : AppCompatActivity() {
+class PracticalActivity : AppCompatActivity() {
 
-        private lateinit var binding: ActivityPracticalBinding
-        private lateinit var cameraExecutor: ExecutorService
+    private lateinit var binding: ActivityPracticalBinding
+    private lateinit var cameraExecutor: ExecutorService
 
-        // 音声再生
-        private var toneGenerator: ToneGenerator? = null
+    // Android標準のファイル選択画面でExcelを選ぶためのランチャー
+    private lateinit var excelFilePicker: androidx.activity.result.ActivityResultLauncher<Array<String>>
 
-        private var cameraProvider: ProcessCameraProvider? = null
-        private var isCameraRunning = false
 
-        // カメラセッション管理（古い解析結果の無効化）
-        @Volatile
-        private var cameraSessionId = 0
+    // 音声再生
+    private var toneGenerator: ToneGenerator? = null
 
-        @Volatile
-        private var isScanRequested = false
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var isCameraRunning = false
 
-        @Volatile
-        private var isProcessingScan = false
+    // カメラセッション管理（古い解析結果の無効化）
+    @Volatile
+    private var cameraSessionId = 0
 
-        // 親品番
-        private var parentCode = ""
+    @Volatile
+    private var isScanRequested = false
 
-        // 親品番ごとの子品番一覧
-        private val parentChildren =
-            mutableMapOf<String, MutableSet<String>>()
+    @Volatile
+    private var isProcessingScan = false
 
-        // 親品番ごとの子かんばん必要枚数
-        private val parentChildKanbanCounts =
-            mutableMapOf<String, MutableMap<String, Int>>()
+    // 親品番
+    private var parentCode = ""
 
-        // Excel全体に登録されている子品番一覧
-        private val allChildren =
-            mutableSetOf<String>()
+    // 親品番ごとの子品番一覧
+    private val parentChildren =
+        mutableMapOf<String, MutableSet<String>>()
 
-        // 子品番ごとの部品名
-        private val childNames =
-            mutableMapOf<String, String>()
+    // 親品番ごとの子かんばん必要枚数
+    private val parentChildKanbanCounts =
+        mutableMapOf<String, MutableMap<String, Int>>()
 
-        // 子品番ごとのロケNo.
-        private val childLocationNumbers =
-            mutableMapOf<String, String>()
+    // Excel全体に登録されている子品番一覧
+    private val allChildren =
+        mutableSetOf<String>()
 
-        // 子品番ごとの供給番号（E列）
-        private val childSupplyNumbers =
-            mutableMapOf<String, String>()
+    // 子品番ごとの部品名
+    private val childNames =
+        mutableMapOf<String, String>()
 
-        // 選択中の供給番号
-        private var selectedSupplyNumber = ""
+    // 子品番ごとのロケNo.
+    private val childLocationNumbers =
+        mutableMapOf<String, String>()
 
-        // 1回目に読み取ったQRの種類
-        private var firstScanType = ""
+    // 子品番ごとの供給番号（E列）
+    private val childSupplyNumbers =
+        mutableMapOf<String, String>()
 
-        // 選択中の子品番
-        private var selectedChildCode = ""
-        private var selectedChildName = ""
-        private var selectedLocationNumber = ""
+    // 選択中の供給番号
+    private var selectedSupplyNumber = ""
 
-        // 親品番確定状態
-        private var isParentConfirmed = false
+    // 1回目に読み取ったQRの種類
+    private var firstScanType = ""
 
-        // 子かんばんチェック中かどうか
-        private var isKanbanCheckMode = false
+    // 選択中の子品番
+    private var selectedChildCode = ""
+    private var selectedChildName = ""
+    private var selectedLocationNumber = ""
 
-        // 子かんばんチェック対象の必要枚数
-        private val requiredKanbanCounts =
-            mutableMapOf<String, Int>()
+    // 親品番確定状態
+    private var isParentConfirmed = false
 
-        // 子かんばんチェック対象の実読取枚数
-        private val scannedKanbanCounts =
-            mutableMapOf<String, Int>()
+    // 子かんばんチェック中かどうか
+    private var isKanbanCheckMode = false
 
-        // Excel読み込み状態
-        private var isExcelLoaded = false
+    // 子かんばんチェック対象の必要枚数
+    private val requiredKanbanCounts =
+        mutableMapOf<String, Int>()
 
-        // 画面遷移中の二重処理防止
-        private var isNavigating = false
+    // 子かんばんチェック対象の実読取枚数
+    private val scannedKanbanCounts =
+        mutableMapOf<String, Int>()
 
-        // 上側パネル
-        private lateinit var topPanel: View
+    // Excel読み込み状態
+    private var isExcelLoaded = false
 
-        // =========================================================
-        // 言語切り替え設定
-        // =========================================================
+    // 画面遷移中の二重処理防止
+    private var isNavigating = false
 
-        private var currentLanguage = "ja"
-
-        private val languagePrefs by lazy {
-            getSharedPreferences("language_settings", MODE_PRIVATE)
-        }
-
-        private fun loadLanguage() {
-            currentLanguage =
-                languagePrefs.getString("language", "ja") ?: "ja"
-        }
-
-        private fun saveLanguage(language: String) {
-            currentLanguage = language
-
-            languagePrefs.edit()
-                .putString("language", language)
-                .apply()
-
-            updateLanguage()
-        }
-
+    // 上側パネル
+    private lateinit var topPanel: View
 
     // =========================================================
-    // 翻訳辞書
+    // 言語切り替え設定
     // =========================================================
 
-        private val translations = mapOf(
+    private var currentLanguage = "ja"
 
-            "ja" to mapOf(
-                "read" to "読み取り",
-                "reading" to "読み取り中...",
-                "parent_wait" to "親品番のQRコードを読み取ってください",
-                "part_wait" to "部品QR待ち",
-                "location_wait" to "ロケQR待ち",
-                "read_location" to "ロケQRを読み取ってください",
-                "success" to "照合完了！",
-                "success_status" to "照合成功！",
-                "next_part" to "次の部品QRを読み取ってください",
-                "mismatch" to "ロケQRが一致しません。\n正しいQRを読んでください",
-                "mismatch_toast" to "ロケQRが一致しません",
-                "ok" to "OK",
-                "part_name" to "部品名",
-                "part_code" to "部品品番",
-                "location" to "ロケNo.",
-                "Supply_number" to "供給番号",
-                "parent" to "親品番",
-                "reset" to "リセット",
-                "parent_part" to "親品番",
-                "back" to "メニュー",
-                "map" to "マップ",
-                "standard" to "標準",
-                "unknown" to "名前未登録",
-                "not_registered" to "未登録",
-                "no_excel" to "Excelを読み込めていません",
+    private val languagePrefs by lazy {
+        getSharedPreferences("language_settings", MODE_PRIVATE)
+    }
 
-                "kanban_check" to "子かんばんチェック",
-                "complete_count" to "完了",
-                "next_target" to "次の対象",
-                "required_count" to "必要枚数",
-                "read_count" to "読取済み",
-                "sheets" to "枚",
-                "read_kanban" to "子かんばんQRを読み取ってください",
-                "check_in_progress" to "子かんばんチェック中です\n必要枚数分のQRを読み取ってください",
+    private fun loadLanguage() {
+        currentLanguage =
+            languagePrefs.getString("language", "ja") ?: "ja"
+    }
 
-                "check_excluded" to "段替えチェック対象外の子かんばんです",
-                "not_check_target" to "この親品番のチェック対象ではありません",
-                "match_reset" to "照合\nリセット",
-                "reset_all" to "全て\nリセット",
-            ),
+    private fun saveLanguage(language: String) {
+        currentLanguage = language
 
-            "en" to mapOf(
-                "read" to "Scan",
-                "reading" to "Scanning...",
-                "parent_wait" to "Please scan the parent QR code",
-                "part_wait" to "Waiting for part QR",
-                "location_wait" to "Waiting for location QR",
-                "read_location" to "Please scan the location QR",
-                "success" to "Matching Complete!",
-                "success_status" to "Match successful!",
-                "next_part" to "Please scan the next part QR",
-                "mismatch" to "Location QR does not match.\nPlease scan the correct QR.",
-                "mismatch_toast" to "Location QR mismatch",
-                "ok" to "OK",
-                "part_name" to "Part Name",
-                "part_code" to "Part Number",
-                "location" to "Location No.",
-                "Supply_number" to "Supply No.",
-                "parent" to "Parent Part No.",
-                "reset" to "Reset",
-                "parent_part" to "Parent Part No.",
-                "back" to "menu",
-                "map" to "Map",
-                "standard" to "Standard",
-                "unknown" to "Unknown",
-                "not_registered" to "Not registered",
-                "no_excel" to "Excel data is not loaded",
+        languagePrefs.edit()
+            .putString("language", language)
+            .apply()
 
-                "kanban_check" to "Kanban Check",
-                "complete_count" to "Completed",
-                "next_target" to "Next Target",
-                "required_count" to "Required",
-                "read_count" to "Scanned",
-                "sheets" to "pcs",
-                "read_kanban" to "Please scan the child kanban QR code",
-                "check_in_progress" to "Kanban check in progress.Please\n scan the required number of QR codes",
+        updateLanguage()
+    }
 
-                "check_excluded" to "This child kanban is not included in the changeover check",
-                "not_check_target" to "This item is not a check target for the selected parent part number",
-                "match_reset" to "Match Reset",
-                "reset_all" to "Reset All",
-            ),
 
-            "km" to mapOf(
-                "read" to "ស្កេន",
-                "reading" to "កំពុងស្កេន...",
-                "parent_wait" to "សូមស្កេន QR កូដផលិតផលមេ",
-                "part_wait" to "រង់ចាំ QR គ្រឿងបន្លាស់",
-                "location_wait" to "រង់ចាំ QR ទីតាំង",
-                "read_location" to "សូមស្កេន QR ទីតាំង",
-                "success" to "ផ្គូផ្គងបានជោគជ័យ!",
-                "success_status" to "ផ្គូផ្គងជោគជ័យ!",
-                "next_part" to "សូមស្កេន QR គ្រឿងបន្លាស់បន្ទាប់",
-                "mismatch" to "QR ទីតាំងមិនត្រូវគ្នាទេ។\nសូមស្កេន QR ត្រឹមត្រូវ។",
-                "mismatch_toast" to "QR ទីតាំងមិនត្រូវគ្នា",
-                "ok" to "ត្រឹមត្រូវ",
-                "part_name" to "ឈ្មោះគ្រឿងបន្លាស់",
-                "part_code" to "លេខកូដគ្រឿងបន្លាស់",
-                "location" to "លេខទីតាំង",
-                "Supply_number" to "លេខផ្គត់ផ្គង់",
-                "parent" to "លេខផលិតផលមេ",
-                "reset" to "កំណត់ឡើងវិញ",
-                "parent_part" to "លេខផលិតផលមេ",
-                "back" to "ម៉ឺនុយ",
-                "map" to "ផែនទី",
-                "standard" to "ស្តង់ដារ",
-                "unknown" to "មិនស្គាល់ឈ្មោះ",
-                "not_registered" to "មិនបានចុះបញ្ជី",
-                "no_excel" to "មិនទាន់បានផ្ទុកទិន្នន័យ Excel",
+// =========================================================
+// 翻訳辞書
+// =========================================================
 
-                "kanban_check" to "ការត្រួតពិនិត្យកាន់បាន",
-                "complete_count" to "បានបញ្ចប់",
-                "next_target" to "គោលដៅបន្ទាប់",
-                "required_count" to "ចំនួនត្រូវការ",
-                "read_count" to "បានស្កេន",
-                "sheets" to "សន្លឹក",
-                "read_kanban" to "សូមស្កេន QR កូដកាន់បានរបស់គ្រឿងបន្លាស់",
-                "check_in_progress" to "កំពុងត្រួតពិនិត្យកាន់បាន\nសូមស្កេន QR កូដតាមចំនួនដែលត្រូវការ",
+    private val translations = mapOf(
 
-                "check_excluded" to "កាន់បានគ្រឿងបន្លាស់នេះមិនស្ថិតក្នុងការត្រួតពិនិត្យប្តូរម៉ូដែលទេ",
-                "not_check_target" to "ធាតុនេះមិនស្ថិតក្នុងគោលដៅត្រួតពិនិត្យសម្រាប់លេខផលិតផលមេនេះទេ",
-                "match_reset" to "ផ្គូផ្គង\nឡើងវិញ",
-                "reset_all" to "ទាំងអស់\nឡើងវិញ",
-            )
+        "ja" to mapOf(
+            "read" to "読み取り",
+            "reading" to "読み取り中...",
+            "parent_wait" to "親品番のQRコードを読み取ってください",
+            "part_wait" to "部品QR待ち",
+            "location_wait" to "ロケQR待ち",
+            "read_location" to "ロケQRを読み取ってください",
+            "success" to "照合完了！",
+            "success_status" to "照合成功！",
+            "next_part" to "次の部品QRを読み取ってください",
+            "mismatch" to "ロケQRが一致しません。\n正しいQRを読んでください",
+            "mismatch_toast" to "ロケQRが一致しません",
+            "ok" to "OK",
+            "part_name" to "部品名",
+            "part_code" to "部品品番",
+            "location" to "ロケNo.",
+            "Supply_number" to "供給番号",
+            "parent" to "親品番",
+            "reset" to "リセット",
+            "parent_part" to "親品番",
+            "back" to "メニュー",
+            "map" to "マップ",
+            "standard" to "標準",
+            "unknown" to "名前未登録",
+            "not_registered" to "未登録",
+            "no_excel" to "Excelを読み込めていません",
+
+            "kanban_check" to "子かんばんチェック",
+            "complete_count" to "完了",
+            "next_target" to "次の対象",
+            "required_count" to "必要枚数",
+            "read_count" to "読取済み",
+            "sheets" to "枚",
+            "read_kanban" to "子かんばんQRを読み取ってください",
+            "check_in_progress" to "子かんばんチェック中です\n必要枚数分のQRを読み取ってください",
+
+            "check_excluded" to "段替えチェック対象外の子かんばんです",
+            "not_check_target" to "この親品番のチェック対象ではありません",
+            "match_reset" to "照合\nリセット",
+            "reset_all" to "全て\nリセット",
+        ),
+
+        "en" to mapOf(
+            "read" to "Scan",
+            "reading" to "Scanning...",
+            "parent_wait" to "Please scan the parent QR code",
+            "part_wait" to "Waiting for part QR",
+            "location_wait" to "Waiting for location QR",
+            "read_location" to "Please scan the location QR",
+            "success" to "Matching Complete!",
+            "success_status" to "Match successful!",
+            "next_part" to "Please scan the next part QR",
+            "mismatch" to "Location QR does not match.\nPlease scan the correct QR.",
+            "mismatch_toast" to "Location QR mismatch",
+            "ok" to "OK",
+            "part_name" to "Part Name",
+            "part_code" to "Part Number",
+            "location" to "Location No.",
+            "Supply_number" to "Supply No.",
+            "parent" to "Parent Part No.",
+            "reset" to "Reset",
+            "parent_part" to "Parent Part No.",
+            "back" to "menu",
+            "map" to "Map",
+            "standard" to "Standard",
+            "unknown" to "Unknown",
+            "not_registered" to "Not registered",
+            "no_excel" to "Excel data is not loaded",
+
+            "kanban_check" to "Kanban Check",
+            "complete_count" to "Completed",
+            "next_target" to "Next Target",
+            "required_count" to "Required",
+            "read_count" to "Scanned",
+            "sheets" to "pcs",
+            "read_kanban" to "Please scan the child kanban QR code",
+            "check_in_progress" to "Kanban check in progress.Please\n scan the required number of QR codes",
+
+            "check_excluded" to "This child kanban is not included in the changeover check",
+            "not_check_target" to "This item is not a check target for the selected parent part number",
+            "match_reset" to "Match Reset",
+            "reset_all" to "Reset All",
+        ),
+
+        "km" to mapOf(
+            "read" to "ស្កេន",
+            "reading" to "កំពុងស្កេន...",
+            "parent_wait" to "សូមស្កេន QR កូដផលិតផលមេ",
+            "part_wait" to "រង់ចាំ QR គ្រឿងបន្លាស់",
+            "location_wait" to "រង់ចាំ QR ទីតាំង",
+            "read_location" to "សូមស្កេន QR ទីតាំង",
+            "success" to "ផ្គូផ្គងបានជោគជ័យ!",
+            "success_status" to "ផ្គូផ្គងជោគជ័យ!",
+            "next_part" to "សូមស្កេន QR គ្រឿងបន្លាស់បន្ទាប់",
+            "mismatch" to "QR ទីតាំងមិនត្រូវគ្នាទេ។\nសូមស្កេន QR ត្រឹមត្រូវ។",
+            "mismatch_toast" to "QR ទីតាំងមិនត្រូវគ្នា",
+            "ok" to "ត្រឹមត្រូវ",
+            "part_name" to "ឈ្មោះគ្រឿងបន្លាស់",
+            "part_code" to "លេខកូដគ្រឿងបន្លាស់",
+            "location" to "លេខទីតាំង",
+            "Supply_number" to "លេខផ្គត់ផ្គង់",
+            "parent" to "លេខផលិតផលមេ",
+            "reset" to "កំណត់ឡើងវិញ",
+            "parent_part" to "លេខផលិតផលមេ",
+            "back" to "ម៉ឺនុយ",
+            "map" to "ផែនទី",
+            "standard" to "ស្តង់ដារ",
+            "unknown" to "មិនស្គាល់ឈ្មោះ",
+            "not_registered" to "មិនបានចុះបញ្ជី",
+            "no_excel" to "មិនទាន់បានផ្ទុកទិន្នន័យ Excel",
+
+            "kanban_check" to "ការត្រួតពិនិត្យកាន់បាន",
+            "complete_count" to "បានបញ្ចប់",
+            "next_target" to "គោលដៅបន្ទាប់",
+            "required_count" to "ចំនួនត្រូវការ",
+            "read_count" to "បានស្កេន",
+            "sheets" to "សន្លឹក",
+            "read_kanban" to "សូមស្កេន QR កូដកាន់បានរបស់គ្រឿងបន្លាស់",
+            "check_in_progress" to "កំពុងត្រួតពិនិត្យកាន់បាន\nសូមស្កេន QR កូដតាមចំនួនដែលត្រូវការ",
+
+            "check_excluded" to "កាន់បានគ្រឿងបន្លាស់នេះមិនស្ថិតក្នុងការត្រួតពិនិត្យប្តូរម៉ូដែលទេ",
+            "not_check_target" to "ធាតុនេះមិនស្ថិតក្នុងគោលដៅត្រួតពិនិត្យសម្រាប់លេខផលិតផលមេនេះទេ",
+            "match_reset" to "ផ្គូផ្គង\nឡើងវិញ",
+            "reset_all" to "ទាំងអស់\nឡើងវិញ",
+        )
+    )
+
+    private fun t(key: String): String {
+        return translations[currentLanguage]?.get(key)
+            ?: translations["ja"]?.get(key)
+            ?: key
+    }
+
+    // =========================================================
+// 言語設定画面への反映
+// =========================================================
+
+    private fun setupLanguageSpinner() {
+
+        val spinner = findViewById<Spinner>(
+            R.id.languageSpinner
         )
 
-        private fun t(key: String): String {
-            return translations[currentLanguage]?.get(key)
-                ?: translations["ja"]?.get(key)
-                ?: key
+        val savedLanguage = currentLanguage
+
+        val position = when (savedLanguage) {
+            "km" -> 1
+            "en" -> 2
+            else -> 0
         }
 
-        // =========================================================
-    // 言語設定画面への反映
-    // =========================================================
+        spinner.setSelection(position, false)
 
-        private fun setupLanguageSpinner() {
+        spinner.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
 
-            val spinner = findViewById<Spinner>(
-                R.id.languageSpinner
-            )
-
-            val savedLanguage = currentLanguage
-
-            val position = when (savedLanguage) {
-                "km" -> 1
-                "en" -> 2
-                else -> 0
-            }
-
-            spinner.setSelection(position, false)
-
-            spinner.onItemSelectedListener =
-                object : AdapterView.OnItemSelectedListener {
-
-                    override fun onItemSelected(
-                        parent: AdapterView<*>?,
-                        view: View?,
-                        position: Int,
-                        id: Long
-                    ) {
-                        val language = when (position) {
-                            1 -> "km"
-                            2 -> "en"
-                            else -> "ja"
-                        }
-
-                        if (language != currentLanguage) {
-                            saveLanguage(language)
-                        }
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    val language = when (position) {
+                        1 -> "km"
+                        2 -> "en"
+                        else -> "ja"
                     }
 
-                    override fun onNothingSelected(
-                        parent: AdapterView<*>?
-                    ) {}
+                    if (language != currentLanguage) {
+                        saveLanguage(language)
+                    }
                 }
-        }
 
-        // =========================================================
-    // 言語変更後の画面更新
+                override fun onNothingSelected(
+                    parent: AdapterView<*>?
+                ) {}
+            }
+    }
+
     // =========================================================
+// 言語変更後の画面更新
+// =========================================================
 
-        private fun updateLanguage() {
+    private fun updateLanguage() {
 
-            binding.modeText.text = t("standard")
-            binding.readButton.text = t("read")
-            binding.backButton.text = t("back")
-            binding.resetParentButton.text = t("reset_all")
-            binding.resetMatchButton.text = t("match_reset")
-            binding.shelfMapButton.text = t("map")
+        binding.modeText.text = t("standard")
+        binding.readButton.text = t("read")
+        binding.backButton.text = t("back")
+        binding.resetParentButton.text = t("reset_all")
+        binding.resetMatchButton.text = t("match_reset")
+        binding.shelfMapButton.text = t("map")
 
-            binding.parentCodeText.text =
-                "${t("parent")}：$parentCode"
+        binding.parentCodeText.text =
+            "${t("parent")}：$parentCode"
 
-            if (!isParentConfirmed) {
-
-                binding.statusText.text = t("parent_wait")
-                binding.topCodeText.text = t("parent_wait")
-
-            } else if (isKanbanCheckMode) {
-
-                showKanbanCheckProgress()
-
-            } else if (selectedChildCode.isNotEmpty()) {
-
-                binding.topCodeText.text =
-                    "${t("part_name")}：$selectedChildName\n" +
-                            "${t("part_code")}：$selectedChildCode\n" +
-                            "${t("location")}：$selectedLocationNumber"
-
-                binding.bottomStatusText.text = t("location_wait")
-                binding.statusText.text = t("read_location")
-
-            } else {
-
-                binding.topCodeText.text = t("part_wait")
-                binding.statusText.text = t("read_next_part")
-            }
-        }
-
-        companion object {
-
-            private const val REQUEST_CAMERA = 100
-            private const val REQUEST_STORAGE = 101
-
-            private const val FOLDER_NAME = "PokaYoke"
-            private const val EXCEL_FILE_NAME = "parts.xlsx"
-
-            private const val MODE_NAME = "買物"
-            private const val TAG = "Practical"
-
-            // 1回目のQR種類
-            private const val SCAN_TYPE_NORMAL = "NORMAL"
-            private const val SCAN_TYPE_GS = "GS"
-            private const val SCAN_TYPE_LOCATION = "LOCATION"
-
-            // =========================================================
-            // 音・バイブレーション機能 ON/OFF設定
-            // =========================================================
-
-            // 照合完了音
-            private const val ENABLE_OK_SOUND = true
-
-            // 照合不一致音
-            private const val ENABLE_NG_SOUND = true
-
-            // 照合不一致時のバイブレーション
-            private const val ENABLE_NG_VIBRATION = true
-
-        }
-
-        // 照合成功後の表示リセット
-        private val mainHandler = Handler(Looper.getMainLooper())
-
-        private val clearCompletionRunnable = Runnable {
-            if (
-                !isFinishing &&
-                !isDestroyed &&
-                isParentConfirmed &&
-                !isKanbanCheckMode &&
-                selectedChildCode.isNotEmpty()
-            ) {
-                selectedChildCode = ""
-                selectedChildName = ""
-                selectedLocationNumber = ""
-                selectedSupplyNumber = ""
-                firstScanType = ""
-
-                binding.topCodeText.text = t("part_wait")
-
-                binding.statusText.text = t("read_next_part")
-
-                topPanel.setBackgroundColor(Color.WHITE)
-                binding.topCodeText.setTextColor(Color.BLACK)
-
-                binding.bottomStatusText.setTextColor(Color.BLACK)
-
-                binding.statusText.text =t("next_part")
-            }
-        }
-
-        // =========================================================
-        // onCreate
-        // =========================================================
-
-        override fun onCreate(savedInstanceState: Bundle?) {
-            super.onCreate(savedInstanceState)
-
-            binding = ActivityPracticalBinding.inflate(layoutInflater)
-            setContentView(binding.root)
-
-            loadLanguage()
-            setupLanguageSpinner()
-
-            cameraExecutor = Executors.newSingleThreadExecutor()
-
-            // 音声初期化
-            try {
-                toneGenerator = ToneGenerator(
-                    AudioManager.STREAM_NOTIFICATION,
-                    100
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "音声初期化失敗", e)
-            }
-
-            topPanel = findViewById(R.id.topPanel)
-
-    // 画面の文字を翻訳辞書から取得
-            binding.modeText.text = t("standard")
-            binding.readButton.text = t("read")
+        if (!isParentConfirmed) {
 
             binding.statusText.text = t("parent_wait")
-
-            binding.parentCodeText.text = t("parent") + "："
-
-            binding.splitView.visibility = View.GONE
-
             binding.topCodeText.text = t("parent_wait")
 
+        } else if (isKanbanCheckMode) {
+
+            showKanbanCheckProgress()
+
+        } else if (selectedChildCode.isNotEmpty()) {
+
+            binding.topCodeText.text =
+                "${t("part_name")}：$selectedChildName\n" +
+                        "${t("part_code")}：$selectedChildCode\n" +
+                        "${t("location")}：$selectedLocationNumber"
+
+            binding.bottomStatusText.text = t("location_wait")
+            binding.statusText.text = t("read_location")
+
+        } else {
+
+            binding.topCodeText.text = t("part_wait")
+            binding.statusText.text = t("read_next_part")
+        }
+    }
+
+    companion object {
+
+        private const val REQUEST_CAMERA = 100
+        private const val PREFS_NAME = "PracticalActivityPrefs"
+        private const val KEY_EXCEL_URI = "selected_excel_uri"
+
+        private const val MODE_NAME = "買物"
+        private const val TAG = "Practical"
+
+        // 1回目のQR種類
+        private const val SCAN_TYPE_NORMAL = "NORMAL"
+        private const val SCAN_TYPE_GS = "GS"
+        private const val SCAN_TYPE_LOCATION = "LOCATION"
+
+        // =========================================================
+        // 音・バイブレーション機能 ON/OFF設定
+        // =========================================================
+
+        // 照合完了音
+        private const val ENABLE_OK_SOUND = true
+
+        // 照合不一致音
+        private const val ENABLE_NG_SOUND = true
+
+        // 照合不一致時のバイブレーション
+        private const val ENABLE_NG_VIBRATION = true
+
+    }
+
+    // 照合成功後の表示リセット
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val clearCompletionRunnable = Runnable {
+        if (
+            !isFinishing &&
+            !isDestroyed &&
+            isParentConfirmed &&
+            !isKanbanCheckMode &&
+            selectedChildCode.isNotEmpty()
+        ) {
+            selectedChildCode = ""
+            selectedChildName = ""
+            selectedLocationNumber = ""
+            selectedSupplyNumber = ""
+            firstScanType = ""
+
+            binding.topCodeText.text = t("part_wait")
+
+            binding.statusText.text = t("read_next_part")
+
             topPanel.setBackgroundColor(Color.WHITE)
+            binding.topCodeText.setTextColor(Color.BLACK)
 
-            binding.bottomStatusText.text = ""
+            binding.bottomStatusText.setTextColor(Color.BLACK)
 
-    // 戻るボタンの動作
-            binding.backButton.text = t("back")
-            binding.backButton.setOnClickListener {
-                finish()
+            binding.statusText.text =t("next_part")
+        }
+    }
+
+    // =========================================================
+    // onCreate
+    // =========================================================
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        binding = ActivityPracticalBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        // ActivityResultLauncherはonCreate内で登録する
+        excelFilePicker = registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri: Uri? ->
+            if (uri == null) {
+                Log.d("Practical", "Excelファイル選択はキャンセルされました")
+                binding.statusText.text = "parts.xlsx を選択してください。読み取りボタンから再選択できます。"
+                binding.readButton.isEnabled = true
+            } else {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (e: Exception) {
+                    Log.w("Practical", "Excelファイルの永続アクセス権を取得できませんでした", e)
+                }
+
+                getSharedPreferences("PracticalActivityPrefs", MODE_PRIVATE)
+                    .edit()
+                    .putString("selected_excel_uri", uri.toString())
+                    .apply()
+
+                loadExcelData(uri)
             }
+        }
 
-    // 読み取りボタンの動作
-            binding.readButton.setOnClickListener {
-                requestScan()
-            }
+        loadLanguage()
+        setupLanguageSpinner()
+
+        cameraExecutor = Executors.newSingleThreadExecutor()
+
+        // 音声初期化
+        try {
+            toneGenerator = ToneGenerator(
+                AudioManager.STREAM_NOTIFICATION,
+                100
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "音声初期化失敗", e)
+        }
+
+        topPanel = findViewById(R.id.topPanel)
+
+// 画面の文字を翻訳辞書から取得
+        binding.modeText.text = t("standard")
+        binding.readButton.text = t("read")
+
+        binding.statusText.text = t("parent_wait")
+
+        binding.parentCodeText.text = t("parent") + "："
+
+        binding.splitView.visibility = View.GONE
+
+        binding.topCodeText.text = t("parent_wait")
+
+        topPanel.setBackgroundColor(Color.WHITE)
+
+        binding.bottomStatusText.text = ""
+
+// 戻るボタンの動作
+        binding.backButton.text = t("back")
+        binding.backButton.setOnClickListener {
+            finish()
+        }
+
+// 読み取りボタンの動作
+        binding.readButton.setOnClickListener {
+            if (isExcelLoaded) requestScan() else selectExcelFile()
+        }
 
 // =========================================================
 // 照合リセットボタン
 // =========================================================
 
-            binding.resetMatchButton.text = t("match_reset")
+        binding.resetMatchButton.text = t("match_reset")
 
-            binding.resetMatchButton.setOnClickListener {
+        binding.resetMatchButton.setOnClickListener {
 
-                mainHandler.removeCallbacks(clearCompletionRunnable)
+            mainHandler.removeCallbacks(clearCompletionRunnable)
 
-                resetMatchState()
+            resetMatchState()
 
-                Toast.makeText(
-                    this,
-                    "照合データをリセットしました",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
+            Toast.makeText(
+                this,
+                "照合データをリセットしました",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
 
 // =========================================================
 // 全てリセットボタン
 // 1秒長押しで実行
 // =========================================================
 
-            binding.resetParentButton.text = t("reset_all")
+        binding.resetParentButton.text = t("reset_all")
 
-            var longPressTriggered = false
+        var longPressTriggered = false
 
-            val resetAllRunnable = Runnable {
+        val resetAllRunnable = Runnable {
 
-                longPressTriggered = true
+            longPressTriggered = true
 
-                mainHandler.removeCallbacks(clearCompletionRunnable)
+            mainHandler.removeCallbacks(clearCompletionRunnable)
 
-                resetPracticalState()
+            resetPracticalState()
 
-                Toast.makeText(
-                    this,
-                    "全てのデータをリセットしました",
-                    Toast.LENGTH_SHORT
-                ).show()
+            Toast.makeText(
+                this,
+                "全てのデータをリセットしました",
+                Toast.LENGTH_SHORT
+            ).show()
 
-                Log.d(TAG, "全てリセット実行")
-            }
-
-            binding.resetParentButton.setOnTouchListener { view, event ->
-
-                when (event.action) {
-
-                    MotionEvent.ACTION_DOWN -> {
-
-                        longPressTriggered = false
-
-                        // 1秒後に全てリセット
-                        mainHandler.postDelayed(
-                            resetAllRunnable,
-                            1000L
-                        )
-
-                        true
-                    }
-
-                    MotionEvent.ACTION_MOVE -> {
-
-                        // ボタンの外に指が移動したらキャンセル
-                        if (
-                            event.x < 0 ||
-                            event.y < 0 ||
-                            event.x > view.width ||
-                            event.y > view.height
-                        ) {
-                            mainHandler.removeCallbacks(resetAllRunnable)
-                        }
-
-                        true
-                    }
-
-                    MotionEvent.ACTION_UP -> {
-
-                        // 指を離したら長押し処理を解除
-                        mainHandler.removeCallbacks(resetAllRunnable)
-
-                        true
-                    }
-
-                    MotionEvent.ACTION_CANCEL -> {
-
-                        mainHandler.removeCallbacks(resetAllRunnable)
-
-                        true
-                    }
-
-                    else -> true
-                }
-            }
-
-            binding.shelfMapButton.setOnClickListener {
-                startActivity(
-                    Intent(this, ShelfMapActivity::class.java)
-                )
-            }
-            updateLanguage()
-
-            checkStoragePermission()
+            Log.d(TAG, "全てリセット実行")
         }
 
-        // =========================================================
-        // ストレージ権限
-        // =========================================================
+        binding.resetParentButton.setOnTouchListener { view, event ->
 
-        private fun checkStoragePermission() {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val granted = ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.READ_EXTERNAL_STORAGE
-                ) == PackageManager.PERMISSION_GRANTED
+            when (event.action) {
 
-                if (granted) {
-                    loadExcelData()
-                    checkCameraPermission()
-                } else {
-                    ActivityCompat.requestPermissions(
-                        this,
-                        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
-                        REQUEST_STORAGE
+                MotionEvent.ACTION_DOWN -> {
+
+                    longPressTriggered = false
+
+                    // 1秒後に全てリセット
+                    mainHandler.postDelayed(
+                        resetAllRunnable,
+                        1000L
                     )
+
+                    true
                 }
-            } else {
-                loadExcelData()
-                checkCameraPermission()
+
+                MotionEvent.ACTION_MOVE -> {
+
+                    // ボタンの外に指が移動したらキャンセル
+                    if (
+                        event.x < 0 ||
+                        event.y < 0 ||
+                        event.x > view.width ||
+                        event.y > view.height
+                    ) {
+                        mainHandler.removeCallbacks(resetAllRunnable)
+                    }
+
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+
+                    // 指を離したら長押し処理を解除
+                    mainHandler.removeCallbacks(resetAllRunnable)
+
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+
+                    mainHandler.removeCallbacks(resetAllRunnable)
+
+                    true
+                }
+
+                else -> true
             }
         }
 
-        // =========================================================
-        // カメラ権限
-        // =========================================================
-
-        private fun checkCameraPermission() {
-            if (
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.CAMERA
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
-                initCamera()
-            } else {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.CAMERA),
-                    REQUEST_CAMERA
-                )
-            }
-        }
-
-        // =========================================================
-        // 権限取得結果
-        // =========================================================
-
-        override fun onRequestPermissionsResult(
-            requestCode: Int,
-            permissions: Array<out String>,
-            grantResults: IntArray
-        ) {
-            super.onRequestPermissionsResult(
-                requestCode,
-                permissions,
-                grantResults
+        binding.shelfMapButton.setOnClickListener {
+            startActivity(
+                Intent(this, ShelfMapActivity::class.java)
             )
+        }
+        updateLanguage()
 
-            when (requestCode) {
-                REQUEST_STORAGE -> {
-                    if (
-                        grantResults.isNotEmpty() &&
-                        grantResults[0] == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        loadExcelData()
-                        checkCameraPermission()
-                    } else {
-                        isExcelLoaded = false
-                        binding.readButton.isEnabled = false
+        // Excel読み込みとカメラ権限確認は独立して実行する
+        binding.readButton.isEnabled = true
+        checkCameraPermission()
+    }
 
-                        binding.statusText.text =
-                            "Excelファイルへのアクセスが許可されていません"
+    // =========================================================
+    // Excelファイル選択（Android標準ファイルピッカー）
+    // =========================================================
 
-                        Toast.makeText(
-                            this,
-                            "Excelを読み込むための権限が必要です",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
+    private fun selectExcelFile() {
+        excelFilePicker.launch(
+            arrayOf(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.ms-excel",
+                "application/octet-stream"
+            )
+        )
+    }
 
-                REQUEST_CAMERA -> {
-                    if (
-                        grantResults.isNotEmpty() &&
-                        grantResults[0] == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        initCamera()
-                    } else {
-                        binding.statusText.text =
-                            "カメラの使用が許可されていません"
+    private fun loadSavedExcelOrSelect() {
+        val savedUri = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(KEY_EXCEL_URI, null)
 
-                        Toast.makeText(
-                            this,
-                            "QR読み取りにはカメラ権限が必要です",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
-            }
+        if (savedUri.isNullOrBlank()) {
+            binding.statusText.text = "parts.xlsx を選択してください。"
+            selectExcelFile()
+            return
         }
 
-        // =========================================================
-        // Excelファイル取得
-        // =========================================================
+        loadExcelData(Uri.parse(savedUri))
+    }
 
-        private fun getExcelFile(): File {
-            val storagePath = Environment.getExternalStorageDirectory()
-            val folder = File(storagePath, FOLDER_NAME)
+    // =========================================================
+    // カメラ権限
+    // =========================================================
 
-            if (!folder.exists()) {
-                folder.mkdirs()
-            }
-
-            return File(folder, EXCEL_FILE_NAME)
+    private fun checkCameraPermission() {
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            initCamera()
+            loadSavedExcelOrSelect()
+        } else {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.CAMERA),
+                REQUEST_CAMERA
+            )
         }
+    }
 
-        // =========================================================
-        // Excel読み込み
-        //
-        // A列：親品番
-        // B列：子品番
-        // C列：部品名
-        // D列：ロケNo.
-        // E列：既存情報（保持）
-        // F列：子かんばん枚数（0～2）
-        // 1行目：見出し
-        // =========================================================
+    // =========================================================
+    // 権限取得結果
+    // =========================================================
 
-        private fun loadExcelData() {
-            val file = getExcelFile()
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
 
-            val loadedAllChildren =
-                mutableSetOf<String>()
+        when (requestCode) {
+            REQUEST_CAMERA -> {
+                if (
+                    grantResults.isNotEmpty() &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED
+                ) {
+                    initCamera()
+                } else {
+                    binding.statusText.text =
+                        "カメラの使用が許可されていません"
 
-            val loadedSupplyNumbers =
+                    Toast.makeText(
+                        this,
+                        "QR読み取りにはカメラ権限が必要です",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                // カメラ権限の結果が確定してからExcel選択画面を開く
+                loadSavedExcelOrSelect()
+            }
+        }
+    }
+
+    // =========================================================
+    // Excel読み込み
+    //
+    // A列：親品番
+    // B列：子品番
+    // C列：部品名
+    // D列：ロケNo.
+    // E列：既存情報（保持）
+    // F列：子かんばん枚数（0～2）
+    // 1行目：見出し
+    // =========================================================
+
+    private fun loadExcelData(uri: Uri) {
+        val loadedAllChildren = mutableSetOf<String>()
+        val loadedSupplyNumbers = mutableMapOf<String, String>()
+
+        Log.d(TAG, "Excel URI: $uri")
+
+        try {
+            val loadedChildren =
+                mutableMapOf<String, MutableSet<String>>()
+
+            val loadedKanbanCounts =
+                mutableMapOf<String, MutableMap<String, Int>>()
+
+            val loadedChildNames =
                 mutableMapOf<String, String>()
 
-            Log.d(TAG, "Excelパス: ${file.absolutePath}")
+            val loadedLocationNumbers =
+                mutableMapOf<String, String>()
 
-            if (!file.exists()) {
-                isExcelLoaded = false
-                binding.readButton.isEnabled = false
+            val inputStream = contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("選択したExcelファイルを開けません")
 
-                binding.statusText.text =
-                    "parts.xlsx が見つかりません。\n" +
-                            "内部ストレージ/PokaYoke に配置してください。"
+            inputStream.use { stream ->
+                XSSFWorkbook(stream).use { workbook ->
 
-                Log.e(TAG, "Excelファイルがありません")
-                return
-            }
+                    if (workbook.numberOfSheets == 0) {
+                        throw IllegalStateException(
+                            "Excelにシートがありません"
+                        )
+                    }
 
-            try {
-                val loadedChildren =
-                    mutableMapOf<String, MutableSet<String>>()
+                    val sheet = workbook.getSheetAt(0)
 
-                val loadedKanbanCounts =
-                    mutableMapOf<String, MutableMap<String, Int>>()
+                    for (i in 1..sheet.lastRowNum) {
+                        val row = sheet.getRow(i) ?: continue
 
-                val loadedChildNames =
-                    mutableMapOf<String, String>()
+                        // A列：親品番
+                        val parent =
+                            getCellValue(row.getCell(0)).trim()
 
-                val loadedLocationNumbers =
-                    mutableMapOf<String, String>()
+                        // B列：子品番
+                        val child =
+                            getCellValue(row.getCell(1)).trim()
 
-                file.inputStream().use { inputStream ->
-                    XSSFWorkbook(inputStream).use { workbook ->
+                        // C列：部品名
+                        val childName =
+                            getCellValue(row.getCell(2)).trim()
 
-                        if (workbook.numberOfSheets == 0) {
+                        // D列：ロケNo.
+                        val locationNumber =
+                            getCellValue(row.getCell(3)).trim()
+
+                        // E列：供給番号
+                        val supplyNumber =
+                            getCellValue(row.getCell(4)).trim()
+
+                        // F列：子かんばん枚数
+                        val kanbanCountText =
+                            getCellValue(row.getCell(5)).trim()
+
+                        if (parent.isEmpty() || child.isEmpty()) {
+                            continue
+                        }
+
+                        // F列：子かんばん枚数
+                        // 0または1のみ許可
+                        if (
+                            kanbanCountText.isEmpty() ||
+                            !kanbanCountText.matches(Regex("[01]"))
+                        ) {
                             throw IllegalStateException(
-                                "Excelにシートがありません"
+                                "${i + 1}行目のF列が不正です。" +
+                                        "子品番=$child、値='$kanbanCountText'。" +
+                                        "F列には0または1を入力してください。"
                             )
                         }
 
-                        val sheet = workbook.getSheetAt(0)
+                        val parentKey = normalizeCode(parent)
+                        val childKey = normalizeCode(child)
+                        val kanbanCount = kanbanCountText.toInt()
 
-                        for (i in 1..sheet.lastRowNum) {
-                            val row = sheet.getRow(i) ?: continue
+                        // Excel全体の子品番一覧に登録
+                        loadedAllChildren.add(childKey)
 
-                            // A列：親品番
-                            val parent =
-                                getCellValue(row.getCell(0)).trim()
+                        // 親品番と子品番を紐づける
+                        loadedChildren
+                            .getOrPut(parentKey) {
+                                mutableSetOf()
+                            }
+                            .add(child)
 
-                            // B列：子品番
-                            val child =
-                                getCellValue(row.getCell(1)).trim()
-
-                            // C列：部品名
-                            val childName =
-                                getCellValue(row.getCell(2)).trim()
-
-                            // D列：ロケNo.
-                            val locationNumber =
-                                getCellValue(row.getCell(3)).trim()
-
-                            // E列：供給番号
-                            val supplyNumber =
-                                getCellValue(row.getCell(4)).trim()
-
-                            // F列：子かんばん枚数
-                            val kanbanCountText =
-                                getCellValue(row.getCell(5)).trim()
-
-                            if (parent.isEmpty() || child.isEmpty()) {
-                                continue
+                        // 親品番ごとの子かんばん枚数を保存
+                        val countsForParent =
+                            loadedKanbanCounts.getOrPut(parentKey) {
+                                mutableMapOf()
                             }
 
-                            // F列：子かんばん枚数
-                            // 0または1のみ許可
-                            if (
-                                kanbanCountText.isEmpty() ||
-                                !kanbanCountText.matches(Regex("[01]"))
-                            ) {
-                                throw IllegalStateException(
-                                    "${i + 1}行目のF列が不正です。" +
-                                            "子品番=$child、値='$kanbanCountText'。" +
-                                            "F列には0または1を入力してください。"
-                                )
-                            }
+                        // 同じ親品番・子品番の枚数設定が
+                        // Excel内で食い違っていないか確認
+                        val previousCount =
+                            countsForParent[childKey]
 
-                            val parentKey = normalizeCode(parent)
-                            val childKey = normalizeCode(child)
-                            val kanbanCount = kanbanCountText.toInt()
-
-                            // Excel全体の子品番一覧に登録
-                            loadedAllChildren.add(childKey)
-
-                            // 親品番と子品番を紐づける
-                            loadedChildren
-                                .getOrPut(parentKey) {
-                                    mutableSetOf()
-                                }
-                                .add(child)
-
-                            // 親品番ごとの子かんばん枚数を保存
-                            val countsForParent =
-                                loadedKanbanCounts.getOrPut(parentKey) {
-                                    mutableMapOf()
-                                }
-
-                            // 同じ親品番・子品番の枚数設定が
-                            // Excel内で食い違っていないか確認
-                            val previousCount =
-                                countsForParent[childKey]
-
-                            if (
-                                previousCount != null &&
-                                previousCount != kanbanCount
-                            ) {
-                                throw IllegalStateException(
-                                    "${i + 1}行目の子かんばん枚数が、" +
-                                            "同じ親品番・子品番の設定と一致しません。" +
-                                            "親品番=$parent、子品番=$child"
-                                )
-                            }
-
-                            countsForParent[childKey] = kanbanCount
-
-                            // 子品番と部品名を紐づける
-                            if (childName.isNotEmpty()) {
-                                loadedChildNames[childKey] = childName
-                            }
-
-                            // 子品番とロケNo.を紐づける
-                            if (locationNumber.isNotEmpty()) {
-                                loadedLocationNumbers[childKey] = locationNumber
-                            }
-
-                            // 子品番と供給番号を紐づける
-                            if (supplyNumber.isNotEmpty()) {
-                                loadedSupplyNumbers[childKey] = supplyNumber
-                            }
-
-                        }
-                    }
-                }
-
-                // 読み込んだデータを反映
-                parentChildren.clear()
-                parentChildren.putAll(loadedChildren)
-
-                parentChildKanbanCounts.clear()
-                parentChildKanbanCounts.putAll(loadedKanbanCounts)
-
-                childNames.clear()
-                childNames.putAll(loadedChildNames)
-
-                childLocationNumbers.clear()
-                childLocationNumbers.putAll(loadedLocationNumbers)
-
-                childSupplyNumbers.clear()
-                childSupplyNumbers.putAll(loadedSupplyNumbers)
-
-                allChildren.clear()
-                allChildren.addAll(loadedAllChildren)
-
-                isExcelLoaded = true
-                binding.readButton.isEnabled = true
-
-                binding.statusText.text =t("parent_wait")
-
-                Log.d(
-                    TAG,
-                    "Excel読み込み成功: ${parentChildren.size}種類の親品番"
-                )
-
-            } catch (e: Exception) {
-                isExcelLoaded = false
-                binding.readButton.isEnabled = false
-
-                binding.statusText.text =
-                    "Excelの読み込みに失敗しました。\n${e.message ?: ""}"
-
-                Log.e(TAG, "Excel読み込み失敗", e)
-
-                Toast.makeText(
-                    this,
-                    "parts.xlsx の内容・形式を確認してください",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
-        // =========================================================
-        // Excelセルの値取得
-        // =========================================================
-
-        private fun getCellValue(cell: Cell?): String {
-            if (cell == null) return ""
-
-            return when (cell.cellType) {
-                CellType.STRING -> cell.stringCellValue.trim()
-
-                CellType.NUMERIC -> {
-                    val value = cell.numericCellValue
-
-                    if (value == value.toLong().toDouble()) {
-                        value.toLong().toString()
-                    } else {
-                        value.toString()
-                    }
-                }
-
-                CellType.BOOLEAN ->
-                    cell.booleanCellValue.toString()
-
-                CellType.FORMULA -> {
-                    when (cell.cachedFormulaResultType) {
-                        CellType.STRING ->
-                            cell.stringCellValue.trim()
-
-                        CellType.NUMERIC -> {
-                            val value = cell.numericCellValue
-
-                            if (value == value.toLong().toDouble()) {
-                                value.toLong().toString()
-                            } else {
-                                value.toString()
-                            }
+                        if (
+                            previousCount != null &&
+                            previousCount != kanbanCount
+                        ) {
+                            throw IllegalStateException(
+                                "${i + 1}行目の子かんばん枚数が、" +
+                                        "同じ親品番・子品番の設定と一致しません。" +
+                                        "親品番=$parent、子品番=$child"
+                            )
                         }
 
-                        else -> cell.toString().trim()
+                        countsForParent[childKey] = kanbanCount
+
+                        // 子品番と部品名を紐づける
+                        if (childName.isNotEmpty()) {
+                            loadedChildNames[childKey] = childName
+                        }
+
+                        // 子品番とロケNo.を紐づける
+                        if (locationNumber.isNotEmpty()) {
+                            loadedLocationNumbers[childKey] = locationNumber
+                        }
+
+                        // 子品番と供給番号を紐づける
+                        if (supplyNumber.isNotEmpty()) {
+                            loadedSupplyNumbers[childKey] = supplyNumber
+                        }
+
                     }
                 }
-
-                else -> cell.toString().trim()
             }
-        }
 
-        // =========================================================
-        // 品番比較用
-        // =========================================================
+            // 読み込んだデータを反映
+            parentChildren.clear()
+            parentChildren.putAll(loadedChildren)
 
-        private fun normalizeCode(code: String): String {
-            return code.trim().uppercase(Locale.ROOT)
+            parentChildKanbanCounts.clear()
+            parentChildKanbanCounts.putAll(loadedKanbanCounts)
+
+            childNames.clear()
+            childNames.putAll(loadedChildNames)
+
+            childLocationNumbers.clear()
+            childLocationNumbers.putAll(loadedLocationNumbers)
+
+            childSupplyNumbers.clear()
+            childSupplyNumbers.putAll(loadedSupplyNumbers)
+
+            allChildren.clear()
+            allChildren.addAll(loadedAllChildren)
+
+            isExcelLoaded = true
+            binding.readButton.isEnabled = true
+
+            binding.statusText.text =t("parent_wait")
+
+            Log.d(
+                TAG,
+                "Excel読み込み成功: ${parentChildren.size}種類の親品番"
+            )
+
+        } catch (e: Exception) {
+            isExcelLoaded = false
+            binding.readButton.isEnabled = true
+
+            binding.statusText.text =
+                "Excelの読み込みに失敗しました。読み取りボタンから再選択してください。\n${e.message ?: ""}"
+
+            Log.e(TAG, "Excel読み込み失敗", e)
+
+            Toast.makeText(
+                this,
+                "parts.xlsx の内容・形式を確認してください",
+                Toast.LENGTH_LONG
+            ).show()
         }
+    }
 
     // =========================================================
-    // 読み取り要求
+    // Excelセルの値取得
     // =========================================================
+
+    private fun getCellValue(cell: Cell?): String {
+        if (cell == null) return ""
+
+        return when (cell.cellType) {
+            CellType.STRING -> cell.stringCellValue.trim()
+
+            CellType.NUMERIC -> {
+                val value = cell.numericCellValue
+
+                if (value == value.toLong().toDouble()) {
+                    value.toLong().toString()
+                } else {
+                    value.toString()
+                }
+            }
+
+            CellType.BOOLEAN ->
+                cell.booleanCellValue.toString()
+
+            CellType.FORMULA -> {
+                when (cell.cachedFormulaResultType) {
+                    CellType.STRING ->
+                        cell.stringCellValue.trim()
+
+                    CellType.NUMERIC -> {
+                        val value = cell.numericCellValue
+
+                        if (value == value.toLong().toDouble()) {
+                            value.toLong().toString()
+                        } else {
+                            value.toString()
+                        }
+                    }
+
+                    else -> cell.toString().trim()
+                }
+            }
+
+            else -> cell.toString().trim()
+        }
+    }
+
+    // =========================================================
+    // 品番比較用
+    // =========================================================
+
+    private fun normalizeCode(code: String): String {
+        return code.trim().uppercase(Locale.ROOT)
+    }
+
+// =========================================================
+// 読み取り要求
+// =========================================================
 
     private fun requestScan() {
         if (!isExcelLoaded) {
@@ -1006,66 +989,66 @@
         binding.readButton.text = t("reading")
     }
 
-    // =========================================================
-    // 読み取りボタンを待機状態に戻す
-    // =========================================================
+// =========================================================
+// 読み取りボタンを待機状態に戻す
+// =========================================================
 
     private fun finishScanButton() {
         isScanRequested = false
 
         if (!isFinishing && !isDestroyed && !isNavigating) {
-            binding.readButton.isEnabled = isExcelLoaded
+            binding.readButton.isEnabled = true
             binding.readButton.text = t("read")
         }
     }
-    // =========================================================
-    // 照合完了音
-    // =========================================================
+// =========================================================
+// 照合完了音
+// =========================================================
 
-        private fun playOkSound() {
-            if (!ENABLE_OK_SOUND) return
+    private fun playOkSound() {
+        if (!ENABLE_OK_SOUND) return
 
-            try {
-                toneGenerator?.startTone(
-                    ToneGenerator.TONE_DTMF_5,
-                    100
-                )
+        try {
+            toneGenerator?.startTone(
+                ToneGenerator.TONE_DTMF_5,
+                100
+            )
 
-                mainHandler.postDelayed({
-                    if (!isFinishing && !isDestroyed) {
-                        toneGenerator?.startTone(
-                            ToneGenerator.TONE_DTMF_9,
-                            180
-                        )
-                    }
-                }, 120L)
+            mainHandler.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    toneGenerator?.startTone(
+                        ToneGenerator.TONE_DTMF_9,
+                        180
+                    )
+                }
+            }, 120L)
 
-            } catch (e: Exception) {
-                Log.e(TAG, "GO音再生失敗", e)
-            }
+        } catch (e: Exception) {
+            Log.e(TAG, "GO音再生失敗", e)
         }
+    }
 
 
-    // =========================================================
-    // 照合不一致音
-    // =========================================================
+// =========================================================
+// 照合不一致音
+// =========================================================
 
-        private fun playNgSound() {
-            if (!ENABLE_NG_SOUND) return
+    private fun playNgSound() {
+        if (!ENABLE_NG_SOUND) return
 
-            try {
-                toneGenerator?.startTone(
-                    ToneGenerator.TONE_CDMA_ABBR_ALERT,
-                    500
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "NG音再生失敗", e)
-            }
+        try {
+            toneGenerator?.startTone(
+                ToneGenerator.TONE_CDMA_ABBR_ALERT,
+                500
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "NG音再生失敗", e)
         }
+    }
 
-    // =========================================================
-    // 照合不一致時のバイブレーション
-    // =========================================================
+// =========================================================
+// 照合不一致時のバイブレーション
+// =========================================================
 
     private fun vibrateNg() {
         if (!ENABLE_NG_VIBRATION) return
@@ -1093,9 +1076,9 @@
         }
     }
 
-    // =========================================================
-    // カメラ初期化
-    // =========================================================
+// =========================================================
+// カメラ初期化
+// =========================================================
 
     private fun initCamera() {
         val future = ProcessCameraProvider.getInstance(this)
@@ -1115,9 +1098,9 @@
         )
     }
 
-    // =========================================================
-    // カメラ開始
-    // =========================================================
+// =========================================================
+// カメラ開始
+// =========================================================
 
     private fun startCamera() {
         if (isCameraRunning) return
@@ -1272,9 +1255,9 @@
         }
     }
 
-    // =========================================================
-    // QRコード処理の振り分け
-    // =========================================================
+// =========================================================
+// QRコード処理の振り分け
+// =========================================================
 
     private fun processScannedCode(rawCode: String) {
         val code = rawCode.trim()
@@ -1290,9 +1273,9 @@
         }
     }
 
-    // =========================================================
-    // 親品番処理
-    // =========================================================
+// =========================================================
+// 親品番処理
+// =========================================================
 
     private fun processParentCode(qrCode: String) {
         val extractedCode = extractParentCode(qrCode)
@@ -1365,9 +1348,9 @@
         Log.d(TAG, "親品番確定: $parentCode")
     }
 
-    // =========================================================
-    // 子かんばんチェック対象の準備
-    // =========================================================
+// =========================================================
+// 子かんばんチェック対象の準備
+// =========================================================
 
     private fun prepareKanbanCheck(parentKey: String) {
         requiredKanbanCounts.clear()
@@ -1408,12 +1391,12 @@
         )
     }
 
-    // =========================================================
-    // 子かんばんQR処理
-    //
-    // QR内容：B列の子品番そのもの
-    // 必要枚数2の場合、同じQRを2回読み取る
-    // =========================================================
+// =========================================================
+// 子かんばんQR処理
+//
+// QR内容：B列の子品番そのもの
+// 必要枚数2の場合、同じQRを2回読み取る
+// =========================================================
 
     private fun processKanbanCode(code: String) {
         val childKey = normalizeCode(code)
@@ -1498,9 +1481,9 @@
         }
     }
 
-    // =========================================================
-    // 子かんばんの全件完了判定
-    // =========================================================
+// =========================================================
+// 子かんばんの全件完了判定
+// =========================================================
 
     private fun isKanbanCheckComplete(): Boolean {
         if (requiredKanbanCounts.isEmpty()) return true
@@ -1510,9 +1493,9 @@
         }
     }
 
-    // =========================================================
-    // 子かんばんチェックの進捗表示
-    // =========================================================
+// =========================================================
+// 子かんばんチェックの進捗表示
+// =========================================================
 
     private fun showKanbanCheckProgress() {
         isKanbanCheckMode = true
@@ -1554,9 +1537,9 @@
         binding.statusText.text = t("check_in_progress")
     }
 
-    // =========================================================
-    // 子かんばんチェック完了
-    // =========================================================
+// =========================================================
+// 子かんばんチェック完了
+// =========================================================
 
     private fun finishKanbanCheck() {
         isKanbanCheckMode = false
@@ -1622,415 +1605,415 @@
 // 2回目：1回目のQR種類に応じて照合
 // =========================================================
 
-        private fun processChildCode(code: String) {
+    private fun processChildCode(code: String) {
 
-            // =====================================================
-            // 1回目の読み取り
-            // =====================================================
+        // =====================================================
+        // 1回目の読み取り
+        // =====================================================
 
-            if (selectedChildCode.isEmpty()) {
+        if (selectedChildCode.isEmpty()) {
 
-                val isGsFormat = code.contains('\u001D')
+            val isGsFormat = code.contains('\u001D')
 
-                var matchedChild = ""
-                var scanType = ""
+            var matchedChild = ""
+            var scanType = ""
 
-                // -------------------------------------------------
-                // ① GS形式QRの場合
-                // -------------------------------------------------
+            // -------------------------------------------------
+            // ① GS形式QRの場合
+            // -------------------------------------------------
 
-                if (isGsFormat) {
+            if (isGsFormat) {
 
-                    val extractedCode = extractGsChildCode(code)
+                val extractedCode = extractGsChildCode(code)
 
-                    matchedChild = allChildren.firstOrNull {
-                        normalizeCode(it) == normalizeCode(extractedCode)
-                    } ?: ""
+                matchedChild = allChildren.firstOrNull {
+                    normalizeCode(it) == normalizeCode(extractedCode)
+                } ?: ""
 
-                    if (matchedChild.isNotEmpty()) {
-                        scanType = SCAN_TYPE_GS
-                    }
-
-                } else {
-
-                    // ---------------------------------------------
-                    // ② 通常の子品番QRの場合
-                    // ---------------------------------------------
-
-                    matchedChild = allChildren.firstOrNull {
-                        normalizeCode(it) == normalizeCode(code)
-                    } ?: ""
-
-                    if (matchedChild.isNotEmpty()) {
-                        scanType = SCAN_TYPE_NORMAL
-                    }
-
-                    // ---------------------------------------------
-                    // ③ ロケQRの場合
-                    // ---------------------------------------------
-
-                    if (matchedChild.isEmpty()) {
-
-                        val locationEntry =
-                            childLocationNumbers.entries.firstOrNull {
-                                normalizeCode(it.value) == normalizeCode(code)
-                            }
-
-                        if (locationEntry != null) {
-
-                            matchedChild = allChildren.firstOrNull {
-                                normalizeCode(it) ==
-                                        normalizeCode(locationEntry.key)
-                            } ?: ""
-
-                            if (matchedChild.isNotEmpty()) {
-                                scanType = SCAN_TYPE_LOCATION
-                            }
-                        }
-                    }
+                if (matchedChild.isNotEmpty()) {
+                    scanType = SCAN_TYPE_GS
                 }
 
-                // -------------------------------------------------
-                // 対象QRが見つからない場合
-                // -------------------------------------------------
+            } else {
+
+                // ---------------------------------------------
+                // ② 通常の子品番QRの場合
+                // ---------------------------------------------
+
+                matchedChild = allChildren.firstOrNull {
+                    normalizeCode(it) == normalizeCode(code)
+                } ?: ""
+
+                if (matchedChild.isNotEmpty()) {
+                    scanType = SCAN_TYPE_NORMAL
+                }
+
+                // ---------------------------------------------
+                // ③ ロケQRの場合
+                // ---------------------------------------------
 
                 if (matchedChild.isEmpty()) {
 
-                    binding.statusText.text =
-                        "登録されていないQRコードです"
+                    val locationEntry =
+                        childLocationNumbers.entries.firstOrNull {
+                            normalizeCode(it.value) == normalizeCode(code)
+                        }
 
-                    Toast.makeText(
-                        this,
-                        "対象外のQRコードです",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    if (locationEntry != null) {
 
-                    Log.w(TAG, "1回目QR不一致: $code")
+                        matchedChild = allChildren.firstOrNull {
+                            normalizeCode(it) ==
+                                    normalizeCode(locationEntry.key)
+                        } ?: ""
 
-                    return
+                        if (matchedChild.isNotEmpty()) {
+                            scanType = SCAN_TYPE_LOCATION
+                        }
+                    }
                 }
+            }
 
-                // -------------------------------------------------
-                // 選択中の子品番を記憶
-                // -------------------------------------------------
+            // -------------------------------------------------
+            // 対象QRが見つからない場合
+            // -------------------------------------------------
 
-                selectedChildCode = matchedChild
-
-                firstScanType = scanType
-
-                val childKey = normalizeCode(selectedChildCode)
-
-                selectedChildName =
-                    childNames[childKey] ?: "名前未登録"
-
-                selectedLocationNumber =
-                    childLocationNumbers[childKey] ?: "未登録"
-
-                selectedSupplyNumber =
-                    childSupplyNumbers[childKey] ?: ""
-
-                // -------------------------------------------------
-                // 画面表示
-                // -------------------------------------------------
-
-                binding.topCodeText.text =
-                    t("part_name") + "：$selectedChildName\n" +
-                            t("part_code") + "：$selectedChildCode\n" +
-                            t("location") + "：$selectedLocationNumber\n" +
-                            t("Supply_number") + "：$selectedSupplyNumber"
-
-                topPanel.setBackgroundColor(Color.GREEN)
-
-                binding.topCodeText.setTextColor(Color.BLACK)
-
-                binding.bottomStatusText.text = "2回目QR待ち"
-                binding.bottomStatusText.setTextColor(Color.BLACK)
+            if (matchedChild.isEmpty()) {
 
                 binding.statusText.text =
-                    "2回目のQRを読み取ってください"
-
-                HistoryManager.addHistory(
-                    this,
-                    mode = MODE_NAME,
-                    action = "子品番読取",
-                    parentCode = parentCode,
-                    childCode = code,
-                    method = "QR"
-                )
-
-                Log.d(TAG, "===== 1回目QR確定 =====")
-                Log.d(TAG, "QR種類=$firstScanType")
-                Log.d(TAG, "選択子品番=$selectedChildCode")
-                Log.d(TAG, "ロケNo.=$selectedLocationNumber")
-                Log.d(TAG, "供給番号=$selectedSupplyNumber")
-
-                return
-            }
-
-            // =====================================================
-            // 2回目の読み取り
-            // =====================================================
-
-            val expectedLocationCode =
-                selectedLocationNumber.trim()
-
-            val expectedSupplyCode =
-                selectedSupplyNumber.trim()
-
-            val scannedCode = code.trim()
-
-            val isGsFormat =
-                code.contains('\u001D')
-
-            // -----------------------------------------------------
-            // GS形式QRから品番抽出
-            // -----------------------------------------------------
-
-            val extractedGsCode =
-                if (isGsFormat) {
-                    extractGsChildCode(code)
-                } else {
-                    ""
-                }
-
-            // -----------------------------------------------------
-            // 各QRの一致判定
-            // -----------------------------------------------------
-
-            // 通常の子品番QR
-            val isNormalChildMatched =
-                !isGsFormat &&
-                        normalizeCode(scannedCode) ==
-                        normalizeCode(selectedChildCode)
-
-            // GS形式QR
-            val isGsChildMatched =
-                isGsFormat &&
-                        extractedGsCode.isNotEmpty() &&
-                        normalizeCode(extractedGsCode) ==
-                        normalizeCode(selectedChildCode)
-
-            // ロケNo.
-            val isLocationMatched =
-                expectedLocationCode.isNotEmpty() &&
-                        expectedLocationCode != "未登録" &&
-                        normalizeCode(scannedCode) ==
-                        normalizeCode(expectedLocationCode)
-
-            // 供給番号
-            val isSupplyMatched =
-                expectedSupplyCode.isNotEmpty() &&
-                        normalizeCode(scannedCode) ==
-                        normalizeCode(expectedSupplyCode)
-
-            // -----------------------------------------------------
-            // 1回目のQR種類によって2回目の判定を変更
-            // -----------------------------------------------------
-
-            val isMatched = when (firstScanType) {
-
-                // 1回目：通常QR
-                SCAN_TYPE_NORMAL -> {
-
-                    isGsChildMatched ||
-                            isLocationMatched ||
-                            isSupplyMatched
-                }
-
-                // 1回目：GS形式QR
-                SCAN_TYPE_GS -> {
-
-                    isNormalChildMatched ||
-                            isLocationMatched
-                }
-
-                // 1回目：ロケQR
-                SCAN_TYPE_LOCATION -> {
-
-                    isNormalChildMatched ||
-                            isGsChildMatched
-                }
-
-                else -> false
-            }
-
-            // -----------------------------------------------------
-            // 判定ログ
-            // -----------------------------------------------------
-
-            Log.d(TAG, "===== 2回目照合判定 =====")
-            Log.d(TAG, "1回目QR種類=$firstScanType")
-            Log.d(TAG, "GS形式=$isGsFormat")
-            Log.d(TAG, "GS抽出品番=$extractedGsCode")
-            Log.d(TAG, "選択中の子品番=$selectedChildCode")
-            Log.d(TAG, "通常品番一致=$isNormalChildMatched")
-            Log.d(TAG, "GS品番一致=$isGsChildMatched")
-            Log.d(TAG, "ロケNo.一致=$isLocationMatched")
-            Log.d(TAG, "供給番号一致=$isSupplyMatched")
-            Log.d(TAG, "最終判定=$isMatched")
-
-            // =====================================================
-            // 照合成功
-            // =====================================================
-
-            if (isMatched) {
-
-                Log.d(TAG, "★ 照合成功処理に入りました")
-
-                mainHandler.removeCallbacks(clearCompletionRunnable)
-
-                playOkSound()
-
-                HistoryManager.addHistory(
-                    this,
-                    mode = MODE_NAME,
-                    action = "QR照合OK",
-                    parentCode = parentCode,
-                    childCode = code,
-                    method = "QR"
-                )
-
-                topPanel.setBackgroundColor(Color.rgb(20, 145, 75))
-
-                binding.topCodeText.text =
-                    "✓\n照 合 完 了！\n部品品番：$selectedChildCode"
-
-                binding.topCodeText.setTextColor(Color.WHITE)
-
-                binding.bottomStatusText.text = "OK"
-                binding.bottomStatusText.setTextColor(Color.rgb(20, 145, 75))
-
-                binding.statusText.text = "照合成功！"
+                    "登録されていないQRコードです"
 
                 Toast.makeText(
                     this,
-                    "照合完了",
+                    "対象外のQRコードです",
                     Toast.LENGTH_SHORT
                 ).show()
 
-                Log.d(
-                    TAG,
-                    "照合完了: 親品番=$parentCode, 子品番=$selectedChildCode"
-                )
-
-                mainHandler.postDelayed(
-                    clearCompletionRunnable,
-                    1000L
-                )
+                Log.w(TAG, "1回目QR不一致: $code")
 
                 return
             }
 
-            // =====================================================
-            // 照合不一致
-            // =====================================================
+            // -------------------------------------------------
+            // 選択中の子品番を記憶
+            // -------------------------------------------------
 
-            Log.w(TAG, "★ 照合NG処理に入りました")
+            selectedChildCode = matchedChild
+
+            firstScanType = scanType
+
+            val childKey = normalizeCode(selectedChildCode)
+
+            selectedChildName =
+                childNames[childKey] ?: "名前未登録"
+
+            selectedLocationNumber =
+                childLocationNumbers[childKey] ?: "未登録"
+
+            selectedSupplyNumber =
+                childSupplyNumbers[childKey] ?: ""
+
+            // -------------------------------------------------
+            // 画面表示
+            // -------------------------------------------------
+
+            binding.topCodeText.text =
+                t("part_name") + "：$selectedChildName\n" +
+                        t("part_code") + "：$selectedChildCode\n" +
+                        t("location") + "：$selectedLocationNumber\n" +
+                        t("Supply_number") + "：$selectedSupplyNumber"
+
+            topPanel.setBackgroundColor(Color.GREEN)
+
+            binding.topCodeText.setTextColor(Color.BLACK)
+
+            binding.bottomStatusText.text = "2回目QR待ち"
+            binding.bottomStatusText.setTextColor(Color.BLACK)
 
             binding.statusText.text =
-                "QRが一致しません。\n正しいQRを読んでください"
-
-            playNgSound()
-
-            vibrateNg()
-
-            Toast.makeText(
-                this,
-                "QRが一致しません",
-                Toast.LENGTH_SHORT
-            ).show()
+                "2回目のQRを読み取ってください"
 
             HistoryManager.addHistory(
                 this,
                 mode = MODE_NAME,
-                action = "QR照合不一致",
+                action = "子品番読取",
                 parentCode = parentCode,
                 childCode = code,
                 method = "QR"
             )
 
-            Log.w(
-                TAG,
-                "QR照合不一致: 1回目種類=$firstScanType, 読取値=$code"
-            )
+            Log.d(TAG, "===== 1回目QR確定 =====")
+            Log.d(TAG, "QR種類=$firstScanType")
+            Log.d(TAG, "選択子品番=$selectedChildCode")
+            Log.d(TAG, "ロケNo.=$selectedLocationNumber")
+            Log.d(TAG, "供給番号=$selectedSupplyNumber")
+
+            return
         }
 
+        // =====================================================
+        // 2回目の読み取り
+        // =====================================================
 
-        // =========================================================
+        val expectedLocationCode =
+            selectedLocationNumber.trim()
+
+        val expectedSupplyCode =
+            selectedSupplyNumber.trim()
+
+        val scannedCode = code.trim()
+
+        val isGsFormat =
+            code.contains('\u001D')
+
+        // -----------------------------------------------------
+        // GS形式QRから品番抽出
+        // -----------------------------------------------------
+
+        val extractedGsCode =
+            if (isGsFormat) {
+                extractGsChildCode(code)
+            } else {
+                ""
+            }
+
+        // -----------------------------------------------------
+        // 各QRの一致判定
+        // -----------------------------------------------------
+
+        // 通常の子品番QR
+        val isNormalChildMatched =
+            !isGsFormat &&
+                    normalizeCode(scannedCode) ==
+                    normalizeCode(selectedChildCode)
+
+        // GS形式QR
+        val isGsChildMatched =
+            isGsFormat &&
+                    extractedGsCode.isNotEmpty() &&
+                    normalizeCode(extractedGsCode) ==
+                    normalizeCode(selectedChildCode)
+
+        // ロケNo.
+        val isLocationMatched =
+            expectedLocationCode.isNotEmpty() &&
+                    expectedLocationCode != "未登録" &&
+                    normalizeCode(scannedCode) ==
+                    normalizeCode(expectedLocationCode)
+
+        // 供給番号
+        val isSupplyMatched =
+            expectedSupplyCode.isNotEmpty() &&
+                    normalizeCode(scannedCode) ==
+                    normalizeCode(expectedSupplyCode)
+
+        // -----------------------------------------------------
+        // 1回目のQR種類によって2回目の判定を変更
+        // -----------------------------------------------------
+
+        val isMatched = when (firstScanType) {
+
+            // 1回目：通常QR
+            SCAN_TYPE_NORMAL -> {
+
+                isGsChildMatched ||
+                        isLocationMatched ||
+                        isSupplyMatched
+            }
+
+            // 1回目：GS形式QR
+            SCAN_TYPE_GS -> {
+
+                isNormalChildMatched ||
+                        isLocationMatched
+            }
+
+            // 1回目：ロケQR
+            SCAN_TYPE_LOCATION -> {
+
+                isNormalChildMatched ||
+                        isGsChildMatched
+            }
+
+            else -> false
+        }
+
+        // -----------------------------------------------------
+        // 判定ログ
+        // -----------------------------------------------------
+
+        Log.d(TAG, "===== 2回目照合判定 =====")
+        Log.d(TAG, "1回目QR種類=$firstScanType")
+        Log.d(TAG, "GS形式=$isGsFormat")
+        Log.d(TAG, "GS抽出品番=$extractedGsCode")
+        Log.d(TAG, "選択中の子品番=$selectedChildCode")
+        Log.d(TAG, "通常品番一致=$isNormalChildMatched")
+        Log.d(TAG, "GS品番一致=$isGsChildMatched")
+        Log.d(TAG, "ロケNo.一致=$isLocationMatched")
+        Log.d(TAG, "供給番号一致=$isSupplyMatched")
+        Log.d(TAG, "最終判定=$isMatched")
+
+        // =====================================================
+        // 照合成功
+        // =====================================================
+
+        if (isMatched) {
+
+            Log.d(TAG, "★ 照合成功処理に入りました")
+
+            mainHandler.removeCallbacks(clearCompletionRunnable)
+
+            playOkSound()
+
+            HistoryManager.addHistory(
+                this,
+                mode = MODE_NAME,
+                action = "QR照合OK",
+                parentCode = parentCode,
+                childCode = code,
+                method = "QR"
+            )
+
+            topPanel.setBackgroundColor(Color.rgb(20, 145, 75))
+
+            binding.topCodeText.text =
+                "✓\n照 合 完 了！\n部品品番：$selectedChildCode"
+
+            binding.topCodeText.setTextColor(Color.WHITE)
+
+            binding.bottomStatusText.text = "OK"
+            binding.bottomStatusText.setTextColor(Color.rgb(20, 145, 75))
+
+            binding.statusText.text = "照合成功！"
+
+            Toast.makeText(
+                this,
+                "照合完了",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            Log.d(
+                TAG,
+                "照合完了: 親品番=$parentCode, 子品番=$selectedChildCode"
+            )
+
+            mainHandler.postDelayed(
+                clearCompletionRunnable,
+                1000L
+            )
+
+            return
+        }
+
+        // =====================================================
+        // 照合不一致
+        // =====================================================
+
+        Log.w(TAG, "★ 照合NG処理に入りました")
+
+        binding.statusText.text =
+            "QRが一致しません。\n正しいQRを読んでください"
+
+        playNgSound()
+
+        vibrateNg()
+
+        Toast.makeText(
+            this,
+            "QRが一致しません",
+            Toast.LENGTH_SHORT
+        ).show()
+
+        HistoryManager.addHistory(
+            this,
+            mode = MODE_NAME,
+            action = "QR照合不一致",
+            parentCode = parentCode,
+            childCode = code,
+            method = "QR"
+        )
+
+        Log.w(
+            TAG,
+            "QR照合不一致: 1回目種類=$firstScanType, 読取値=$code"
+        )
+    }
+
+
+    // =========================================================
 // 照合リセット
 // 親品番・子かんばんチェック状態は維持する
 // =========================================================
 
-        private fun resetMatchState() {
+    private fun resetMatchState() {
 
-            // 読み取り状態解除
-            isScanRequested = false
+        // 読み取り状態解除
+        isScanRequested = false
 
-            // 1回目の読み取り情報を削除
-            selectedChildCode = ""
-            selectedChildName = ""
-            selectedLocationNumber = ""
-            selectedSupplyNumber = ""
+        // 1回目の読み取り情報を削除
+        selectedChildCode = ""
+        selectedChildName = ""
+        selectedLocationNumber = ""
+        selectedSupplyNumber = ""
 
-            // 1回目のQR種類を削除
-            firstScanType = ""
+        // 1回目のQR種類を削除
+        firstScanType = ""
 
-            // 完了表示タイマーを解除
-            mainHandler.removeCallbacks(clearCompletionRunnable)
+        // 完了表示タイマーを解除
+        mainHandler.removeCallbacks(clearCompletionRunnable)
 
-            // 親品番が確定している場合
-            if (isParentConfirmed) {
+        // 親品番が確定している場合
+        if (isParentConfirmed) {
 
-                // 子かんばんチェック中の場合は維持
-                if (isKanbanCheckMode) {
+            // 子かんばんチェック中の場合は維持
+            if (isKanbanCheckMode) {
 
-                    showKanbanCheckProgress()
-
-                } else {
-
-                    // 通常照合の待機状態に戻す
-                    binding.topCodeText.text = t("part_wait")
-
-                    topPanel.setBackgroundColor(Color.WHITE)
-
-                    binding.topCodeText.setTextColor(Color.BLACK)
-
-                    binding.bottomStatusText.text = ""
-
-                    binding.bottomStatusText.setTextColor(Color.BLACK)
-
-                    binding.statusText.text = t("next_part")
-                }
+                showKanbanCheckProgress()
 
             } else {
 
-                // 親品番未確定の場合
-                binding.topCodeText.text = t("parent_wait")
-
-                binding.statusText.text = t("parent_wait")
-
-                binding.bottomStatusText.text = ""
+                // 通常照合の待機状態に戻す
+                binding.topCodeText.text = t("part_wait")
 
                 topPanel.setBackgroundColor(Color.WHITE)
 
                 binding.topCodeText.setTextColor(Color.BLACK)
+
+                binding.bottomStatusText.text = ""
+
+                binding.bottomStatusText.setTextColor(Color.BLACK)
+
+                binding.statusText.text = t("next_part")
             }
 
-            // 読み取りボタンを有効化
-            binding.readButton.isEnabled = isExcelLoaded
+        } else {
 
-            binding.readButton.text = t("read")
+            // 親品番未確定の場合
+            binding.topCodeText.text = t("parent_wait")
 
-            Log.d(
-                TAG,
-                "照合リセット完了: 親品番=$parentCode, " +
-                        "子かんばんチェック中=$isKanbanCheckMode"
-            )
+            binding.statusText.text = t("parent_wait")
+
+            binding.bottomStatusText.text = ""
+
+            topPanel.setBackgroundColor(Color.WHITE)
+
+            binding.topCodeText.setTextColor(Color.BLACK)
         }
 
-    // =========================================================
-    // 初期状態に戻す
-    // =========================================================
+        // 読み取りボタンを有効化
+        binding.readButton.isEnabled = true
+
+        binding.readButton.text = t("read")
+
+        Log.d(
+            TAG,
+            "照合リセット完了: 親品番=$parentCode, " +
+                    "子かんばんチェック中=$isKanbanCheckMode"
+        )
+    }
+
+// =========================================================
+// 初期状態に戻す
+// =========================================================
 
     private fun resetPracticalState() {
         isScanRequested = false
@@ -2057,7 +2040,7 @@
         binding.parentCodeText.text = "${t("parent")}："
 
         binding.topCodeText.text = t("parent_wait")
-        binding.readButton.isEnabled = isExcelLoaded
+        binding.readButton.isEnabled = true
 
         binding.splitView.visibility = View.GONE
 
@@ -2068,128 +2051,128 @@
         binding.bottomStatusText.setTextColor(Color.BLACK)
     }
 
-    // =========================================================
-    // QRコードから親品番を抽出
-    // 形式：英数字6文字-英数字3～4文字
-    // 11桁目が空白の場合は10桁として扱う
-    // =========================================================
+// =========================================================
+// QRコードから親品番を抽出
+// 形式：英数字6文字-英数字3～4文字
+// 11桁目が空白の場合は10桁として扱う
+// =========================================================
 
 
 
 
-        private fun extractParentCode(code: String): String {
+    private fun extractParentCode(code: String): String {
 
-            val text = code.trim()
+        val text = code.trim()
 
-            Log.d(TAG, "親品番抽出開始=[$text]")
+        Log.d(TAG, "親品番抽出開始=[$text]")
 
-            // -----------------------------------------------------
-            // ① GS直後のP項目を最優先で検索
-            // -----------------------------------------------------
+        // -----------------------------------------------------
+        // ① GS直後のP項目を最優先で検索
+        // -----------------------------------------------------
 
-            val matchP = Regex(
-                "(?:^|\\u001D)P([^\\u001D]+)"
-            ).find(text)
+        val matchP = Regex(
+            "(?:^|\\u001D)P([^\\u001D]+)"
+        ).find(text)
 
-            if (matchP != null) {
+        if (matchP != null) {
 
-                val partNumber = matchP.groupValues[1].trim()
+            val partNumber = matchP.groupValues[1].trim()
 
-                Log.d(TAG, "P項目取得=[$partNumber]")
+            Log.d(TAG, "P項目取得=[$partNumber]")
 
-                val hyphenIndex = partNumber.indexOf('-')
+            val hyphenIndex = partNumber.indexOf('-')
 
-                if (hyphenIndex == 6 &&
-                    partNumber.length >= 10
-                ) {
-
-                    val beforeHyphen =
-                        partNumber.substring(0, 6)
-
-                    val afterHyphen =
-                        partNumber.substring(7, 10)
-
-                    if (
-                        beforeHyphen.all { it.isLetterOrDigit() } &&
-                        afterHyphen.all { it.isLetterOrDigit() }
-                    ) {
-
-                        val result = "$beforeHyphen-$afterHyphen"
-
-                        Log.d(TAG, "P項目からの抽出結果=[$result]")
-
-                        return result
-                    }
-                }
-
-                Log.w(TAG, "P項目から品番を抽出できません")
-            } else {
-                Log.d(TAG, "P項目が見つかりません")
-            }
-
-            // -----------------------------------------------------
-            // ② 11桁形式を検索
-            // -----------------------------------------------------
-
-            val match11 = Regex(
-                "[A-Za-z0-9]{6}-[A-Za-z0-9]{4}"
-            ).find(text)
-
-            if (match11 != null) {
-                Log.d(TAG, "11桁抽出結果=[${match11.value}]")
-                return match11.value
-            }
-
-            // -----------------------------------------------------
-            // ③ 10桁形式を検索
-            // -----------------------------------------------------
-
-            val match10 = Regex(
-                "[A-Za-z0-9]{6}-[A-Za-z0-9]{3}"
-            ).find(text)
-
-            if (match10 != null) {
-                Log.d(TAG, "10桁抽出結果=[${match10.value}]")
-                return match10.value
-            }
-
-            // -----------------------------------------------------
-            // ④ 最初のハイフンから抽出
-            // -----------------------------------------------------
-
-            val hyphenIndex = text.indexOf("-")
-
-            if (hyphenIndex >= 6 &&
-                text.length >= hyphenIndex + 4
+            if (hyphenIndex == 6 &&
+                partNumber.length >= 10
             ) {
 
-                val before = text.substring(
-                    hyphenIndex - 6,
-                    hyphenIndex
-                )
+                val beforeHyphen =
+                    partNumber.substring(0, 6)
 
-                val after = text.substring(
-                    hyphenIndex + 1,
-                    hyphenIndex + 4
-                )
+                val afterHyphen =
+                    partNumber.substring(7, 10)
 
                 if (
-                    before.all { it.isLetterOrDigit() } &&
-                    after.all { it.isLetterOrDigit() }
+                    beforeHyphen.all { it.isLetterOrDigit() } &&
+                    afterHyphen.all { it.isLetterOrDigit() }
                 ) {
 
-                    val result = "$before-$after"
+                    val result = "$beforeHyphen-$afterHyphen"
 
-                    Log.d(TAG, "ハイフン抽出結果=[$result]")
+                    Log.d(TAG, "P項目からの抽出結果=[$result]")
 
                     return result
                 }
             }
 
-            Log.w(TAG, "親品番を抽出できません")
-
-            return text
+            Log.w(TAG, "P項目から品番を抽出できません")
+        } else {
+            Log.d(TAG, "P項目が見つかりません")
         }
+
+        // -----------------------------------------------------
+        // ② 11桁形式を検索
+        // -----------------------------------------------------
+
+        val match11 = Regex(
+            "[A-Za-z0-9]{6}-[A-Za-z0-9]{4}"
+        ).find(text)
+
+        if (match11 != null) {
+            Log.d(TAG, "11桁抽出結果=[${match11.value}]")
+            return match11.value
+        }
+
+        // -----------------------------------------------------
+        // ③ 10桁形式を検索
+        // -----------------------------------------------------
+
+        val match10 = Regex(
+            "[A-Za-z0-9]{6}-[A-Za-z0-9]{3}"
+        ).find(text)
+
+        if (match10 != null) {
+            Log.d(TAG, "10桁抽出結果=[${match10.value}]")
+            return match10.value
+        }
+
+        // -----------------------------------------------------
+        // ④ 最初のハイフンから抽出
+        // -----------------------------------------------------
+
+        val hyphenIndex = text.indexOf("-")
+
+        if (hyphenIndex >= 6 &&
+            text.length >= hyphenIndex + 4
+        ) {
+
+            val before = text.substring(
+                hyphenIndex - 6,
+                hyphenIndex
+            )
+
+            val after = text.substring(
+                hyphenIndex + 1,
+                hyphenIndex + 4
+            )
+
+            if (
+                before.all { it.isLetterOrDigit() } &&
+                after.all { it.isLetterOrDigit() }
+            ) {
+
+                val result = "$before-$after"
+
+                Log.d(TAG, "ハイフン抽出結果=[$result]")
+
+                return result
+            }
+        }
+
+        Log.w(TAG, "親品番を抽出できません")
+
+        return text
+    }
 
 
 // =========================================================
@@ -2198,160 +2181,160 @@
 // 抽出結果：173832-023
 // =========================================================
 
-        private fun extractGsChildCode(code: String): String {
+    private fun extractGsChildCode(code: String): String {
 
-            Log.d(TAG, "GS抽出開始: $code")
+        Log.d(TAG, "GS抽出開始: $code")
 
-            // GS区切り文字を確認
-            val gs = '\u001D'
+        // GS区切り文字を確認
+        val gs = '\u001D'
 
-            if (!code.contains(gs)) {
-                Log.w(TAG, "GS区切り文字がありません")
-                return ""
-            }
-
-            // P項目を検索
-            val match = Regex(
-                """(?:^|\u001D)P([A-Za-z0-9-]+)"""
-            ).find(code)
-
-            if (match == null) {
-                Log.w(TAG, "P項目が見つかりません")
-                return ""
-            }
-
-            val partNumber = match.groupValues[1]
-
-            Log.d(TAG, "P項目取得=$partNumber")
-
-            // ハイフン位置確認
-            val hyphenIndex = partNumber.indexOf('-')
-
-            if (hyphenIndex != 6) {
-                Log.w(TAG, "ハイフン位置不正=$hyphenIndex")
-                return ""
-            }
-
-            if (partNumber.length < 10) {
-                Log.w(TAG, "品番の文字数不足=$partNumber")
-                return ""
-            }
-
-            val extracted =
-                partNumber.substring(0, 10)
-
-            Log.d(TAG, "GS抽出結果=$extracted")
-
-            return extracted
+        if (!code.contains(gs)) {
+            Log.w(TAG, "GS区切り文字がありません")
+            return ""
         }
+
+        // P項目を検索
+        val match = Regex(
+            """(?:^|\u001D)P([A-Za-z0-9-]+)"""
+        ).find(code)
+
+        if (match == null) {
+            Log.w(TAG, "P項目が見つかりません")
+            return ""
+        }
+
+        val partNumber = match.groupValues[1]
+
+        Log.d(TAG, "P項目取得=$partNumber")
+
+        // ハイフン位置確認
+        val hyphenIndex = partNumber.indexOf('-')
+
+        if (hyphenIndex != 6) {
+            Log.w(TAG, "ハイフン位置不正=$hyphenIndex")
+            return ""
+        }
+
+        if (partNumber.length < 10) {
+            Log.w(TAG, "品番の文字数不足=$partNumber")
+            return ""
+        }
+
+        val extracted =
+            partNumber.substring(0, 10)
+
+        Log.d(TAG, "GS抽出結果=$extracted")
+
+        return extracted
+    }
 
 
 // =========================================================
 // Resume：アプリ復帰時のカメラ再起動
 // =========================================================
 
-        override fun onResume() {
-            super.onResume()
+    override fun onResume() {
+        super.onResume()
 
-            Log.d(TAG, "onResume: アプリ復帰")
+        Log.d(TAG, "onResume: アプリ復帰")
 
-            // 読み取り状態を初期化
-            isScanRequested = false
-            isProcessingScan = false
+        // 読み取り状態を初期化
+        isScanRequested = false
+        isProcessingScan = false
 
-            // ボタンを待機状態に戻す
-            if (::binding.isInitialized) {
+        // ボタンを待機状態に戻す
+        if (::binding.isInitialized) {
 
-                binding.readButton.isEnabled = isExcelLoaded
-                binding.readButton.text = t("read")
-            }
+            binding.readButton.isEnabled = true
+            binding.readButton.text = t("read")
+        }
 
-            // カメラ再起動
-            if (::cameraExecutor.isInitialized) {
+        // カメラ再起動
+        if (::cameraExecutor.isInitialized) {
 
-                if (cameraProvider != null) {
+            if (cameraProvider != null) {
 
-                    startCamera()
+                startCamera()
 
-                } else {
+            } else {
 
-                    // カメラプロバイダーが未取得の場合は再初期化
-                    if (
-                        ContextCompat.checkSelfPermission(
-                            this,
-                            Manifest.permission.CAMERA
-                        ) == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        initCamera()
-                    }
+                // カメラプロバイダーが未取得の場合は再初期化
+                if (
+                    ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    initCamera()
                 }
             }
         }
+    }
 
 // =========================================================
 // Pause：ホーム・スリープ・画面遷移対策
 // =========================================================
 
-        override fun onPause() {
-            super.onPause()
+    override fun onPause() {
+        super.onPause()
 
-            Log.d(TAG, "onPause: カメラ停止処理開始")
+        Log.d(TAG, "onPause: カメラ停止処理開始")
 
-            // 古いカメラセッションを無効化
-            cameraSessionId++
+        // 古いカメラセッションを無効化
+        cameraSessionId++
 
-            // QR読み取り要求を解除
-            isScanRequested = false
+        // QR読み取り要求を解除
+        isScanRequested = false
 
-            // QR解析中フラグを解除
-            isProcessingScan = false
+        // QR解析中フラグを解除
+        isProcessingScan = false
 
-            // 読み取りボタンを待機状態に戻す
-            if (!isFinishing && !isDestroyed) {
+        // 読み取りボタンを待機状態に戻す
+        if (!isFinishing && !isDestroyed) {
 
-                binding.readButton.isEnabled = isExcelLoaded
-                binding.readButton.text = t("read")
-            }
-
-            // カメラ停止
-            try {
-                cameraProvider?.unbindAll()
-
-            } catch (e: Exception) {
-
-                Log.e(TAG, "カメラ停止失敗", e)
-            }
-
-            isCameraRunning = false
-
-            Log.d(TAG, "onPause: カメラ停止完了")
+            binding.readButton.isEnabled = true
+            binding.readButton.text = t("read")
         }
 
-    // =========================================================
-    // Destroy
-    // =========================================================
-
-        override fun onDestroy() {
-
-            cameraSessionId++
-
-            isScanRequested = false
-            isProcessingScan = false
-
-            super.onDestroy()
-
+        // カメラ停止
+        try {
             cameraProvider?.unbindAll()
 
-            mainHandler.removeCallbacks(clearCompletionRunnable)
+        } catch (e: Exception) {
 
-            if (::cameraExecutor.isInitialized) {
-                cameraExecutor.shutdown()
-            }
-
-            // 完了音出し
-            toneGenerator?.release()
-            toneGenerator = null
+            Log.e(TAG, "カメラ停止失敗", e)
         }
 
-    // PracticalActivityクラス終了
+        isCameraRunning = false
+
+        Log.d(TAG, "onPause: カメラ停止完了")
+    }
+
+// =========================================================
+// Destroy
+// =========================================================
+
+    override fun onDestroy() {
+
+        cameraSessionId++
+
+        isScanRequested = false
+        isProcessingScan = false
+
+        super.onDestroy()
+
+        cameraProvider?.unbindAll()
+
+        mainHandler.removeCallbacks(clearCompletionRunnable)
+
+        if (::cameraExecutor.isInitialized) {
+            cameraExecutor.shutdown()
+        }
+
+        // 完了音出し
+        toneGenerator?.release()
+        toneGenerator = null
+    }
+
+// PracticalActivityクラス終了
 }
