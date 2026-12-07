@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.example.pokayokeapp"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.example.pokayokeapp"
@@ -50,6 +50,7 @@ dependencies {
     // ZXing
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.1")
+    implementation("io.github.zxing-cpp:android:2.3.0")
 
     // Excel
     implementation("org.apache.poi:poi:5.2.3")

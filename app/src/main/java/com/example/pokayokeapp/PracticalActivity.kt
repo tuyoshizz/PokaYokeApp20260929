@@ -22,8 +22,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.example.pokayokeapp.databinding.ActivityPracticalBinding
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.common.InputImage
+import zxingcpp.BarcodeReader
 import org.apache.poi.ss.usermodel.Cell
 import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
@@ -37,6 +36,7 @@ import android.os.Vibrator
 import android.widget.AdapterView
 import android.widget.Spinner
 import android.view.MotionEvent
+
 
 class PracticalActivity : AppCompatActivity() {
 
@@ -95,6 +95,9 @@ class PracticalActivity : AppCompatActivity() {
 
     // 1回目に読み取ったQRの種類
     private var firstScanType = ""
+
+    // 1回目に読み取ったQRの中身記憶
+    private var firstScanPrefix = ""
 
     // 選択中の子品番
     private var selectedChildCode = ""
@@ -1133,14 +1136,21 @@ class PracticalActivity : AppCompatActivity() {
                 )
                 .build()
 
-            val scanner = BarcodeScanning.getClient()
+            val scanner = BarcodeReader(
+                BarcodeReader.Options(
+                    formats = setOf(
+                        BarcodeReader.Format.QR_CODE,
+                        BarcodeReader.Format.MICRO_QR_CODE
+                    ),
+                    tryHarder = true,
+                    tryRotate = true,
+                    textMode = BarcodeReader.TextMode.PLAIN
+                )
+            )
 
-            // 現在のカメラセッション番号
             val currentSessionId = cameraSessionId
 
             analysis.setAnalyzer(cameraExecutor) { imageProxy ->
-
-                // 古いカメラセッションなら破棄
                 if (
                     currentSessionId != cameraSessionId ||
                     !isScanRequested ||
@@ -1150,92 +1160,59 @@ class PracticalActivity : AppCompatActivity() {
                     return@setAnalyzer
                 }
 
-                val mediaImage = imageProxy.image
+                isProcessingScan = true
 
-                if (mediaImage == null) {
+                val scanned = try {
+                    scanner.read(imageProxy)
+                        .asSequence()
+                        .mapNotNull { result ->
+                            val text = result.text?.trim().orEmpty()
+
+                            if (text.isEmpty()) {
+                                null
+                            } else {
+                                text to (result.format == BarcodeReader.Format.MICRO_QR_CODE)
+                            }
+                        }
+                        .firstOrNull()
+                } catch (e: Exception) {
+                    Log.e(TAG, "QR解析失敗", e)
+                    null
+                } finally {
                     imageProxy.close()
+                }
+
+                if (scanned == null) {
+                    if (currentSessionId == cameraSessionId) {
+                        isProcessingScan = false
+                    }
                     return@setAnalyzer
                 }
 
-                isProcessingScan = true
+                val (code, isMicroQr) = scanned
 
-                val image = InputImage.fromMediaImage(
-                    mediaImage,
-                    imageProxy.imageInfo.rotationDegrees
-                )
+                runOnUiThread {
+                    if (currentSessionId != cameraSessionId) {
+                        return@runOnUiThread
+                    }
 
-                scanner.process(image)
-
-                    .addOnSuccessListener { barcodes ->
-
-                        // バックグラウンド移行前の解析結果は無視
-                        if (currentSessionId != cameraSessionId) {
-                            return@addOnSuccessListener
-                        }
-
-                        if (!isScanRequested) {
-                            return@addOnSuccessListener
-                        }
-
-                        val code = barcodes
-                            .firstOrNull {
-                                !it.rawValue.isNullOrBlank() ||
-                                        !it.displayValue.isNullOrBlank()
-                            }
-                            ?.let {
-                                it.rawValue ?: it.displayValue
-                            }
-                            ?.trim()
-                            .orEmpty()
-
-                        Log.d(TAG, "QR読み取り結果=[$code]")
-
-                        if (code.isNotEmpty()) {
-
+                    try {
+                        if (isScanRequested && !isFinishing && !isDestroyed) {
                             isScanRequested = false
-
-                            runOnUiThread {
-
-                                // セッションが変わっていたら処理しない
-                                if (
-                                    currentSessionId != cameraSessionId ||
-                                    isFinishing ||
-                                    isDestroyed
-                                ) {
-                                    return@runOnUiThread
-                                }
-
-                                try {
-                                    processScannedCode(code)
-
-                                } catch (e: Exception) {
-
-                                    Log.e(TAG, "QRコード処理失敗", e)
-
-                                } finally {
-
-                                    finishScanButton()
-                                }
+                            try {
+                                processScannedCode(code, isMicroQr)
+                            } finally {
+                                finishScanButton()
                             }
                         }
-                    }
-
-                    .addOnFailureListener { e ->
-
-                        if (currentSessionId == cameraSessionId) {
-                            Log.e(TAG, "QR解析失敗", e)
-                        }
-                    }
-
-                    .addOnCompleteListener {
-
-                        imageProxy.close()
-
-                        // 現在のセッションだけ状態を解除
+                    } catch (e: Exception) {
+                        Log.e(TAG, "QRコード処理失敗", e)
+                    } finally {
                         if (currentSessionId == cameraSessionId) {
                             isProcessingScan = false
                         }
                     }
+                }
             }
 
             provider.bindToLifecycle(
@@ -1259,17 +1236,15 @@ class PracticalActivity : AppCompatActivity() {
 // QRコード処理の振り分け
 // =========================================================
 
-    private fun processScannedCode(rawCode: String) {
+    private fun processScannedCode(rawCode: String, isMicroQr: Boolean) {
         val code = rawCode.trim()
 
         if (code.isEmpty() || isNavigating) return
 
         when {
             !isParentConfirmed -> processParentCode(code)
-
             isKanbanCheckMode -> processKanbanCode(code)
-
-            else -> processChildCode(code)
+            else -> processChildCode(code, isMicroQr)
         }
     }
 
@@ -1605,7 +1580,7 @@ class PracticalActivity : AppCompatActivity() {
 // 2回目：1回目のQR種類に応じて照合
 // =========================================================
 
-    private fun processChildCode(code: String) {
+    private fun processChildCode(code: String, isMicroQr: Boolean) {
 
         // =====================================================
         // 1回目の読み取り
@@ -1700,6 +1675,8 @@ class PracticalActivity : AppCompatActivity() {
             selectedChildCode = matchedChild
 
             firstScanType = scanType
+
+            firstScanPrefix = code.trim().take(6)
 
             val childKey = normalizeCode(selectedChildCode)
 
@@ -1810,31 +1787,21 @@ class PracticalActivity : AppCompatActivity() {
         // 1回目のQR種類によって2回目の判定を変更
         // -----------------------------------------------------
 
-        val isMatched = when (firstScanType) {
+        val isMatched = if (isMicroQr) {
+            firstScanPrefix.length == 6 && scannedCode == firstScanPrefix
+        } else {
+            when (firstScanType) {
+                SCAN_TYPE_NORMAL ->
+                    isGsChildMatched || isLocationMatched || isSupplyMatched
 
-            // 1回目：通常QR
-            SCAN_TYPE_NORMAL -> {
+                SCAN_TYPE_GS ->
+                    isNormalChildMatched || isLocationMatched
 
-                isGsChildMatched ||
-                        isLocationMatched ||
-                        isSupplyMatched
+                SCAN_TYPE_LOCATION ->
+                    isNormalChildMatched || isGsChildMatched
+
+                else -> false
             }
-
-            // 1回目：GS形式QR
-            SCAN_TYPE_GS -> {
-
-                isNormalChildMatched ||
-                        isLocationMatched
-            }
-
-            // 1回目：ロケQR
-            SCAN_TYPE_LOCATION -> {
-
-                isNormalChildMatched ||
-                        isGsChildMatched
-            }
-
-            else -> false
         }
 
         // -----------------------------------------------------
