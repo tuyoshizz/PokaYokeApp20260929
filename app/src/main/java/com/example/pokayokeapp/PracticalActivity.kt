@@ -1,15 +1,21 @@
-
 package com.example.pokayokeapp
 
 import android.Manifest
-import android.content.Intent
 import android.net.Uri
+import android.content.DialogInterface
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import android.util.Log
 import android.view.View
 import android.widget.Toast
@@ -180,7 +186,7 @@ class PracticalActivity : AppCompatActivity() {
             "reset" to "リセット",
             "parent_part" to "親品番",
             "back" to "メニュー",
-            "map" to "マップ",
+            "cycle" to "サイクル",
             "standard" to "標準",
             "unknown" to "名前未登録",
             "not_registered" to "未登録",
@@ -199,6 +205,11 @@ class PracticalActivity : AppCompatActivity() {
             "not_check_target" to "この親品番のチェック対象ではありません",
             "match_reset" to "照合\nリセット",
             "reset_all" to "全て\nリセット",
+            "supply_cycle" to "供給サイクル目安",
+            "shopping_elapsed" to "経過時間",
+            "cycle_unset" to "未設定",
+            "time_minutes" to "分",
+            "time_seconds" to "秒",
         ),
 
         "en" to mapOf(
@@ -222,7 +233,7 @@ class PracticalActivity : AppCompatActivity() {
             "reset" to "Reset",
             "parent_part" to "Parent Part No.",
             "back" to "menu",
-            "map" to "Map",
+            "cycle" to "Cycle",
             "standard" to "Standard",
             "unknown" to "Unknown",
             "not_registered" to "Not registered",
@@ -241,6 +252,11 @@ class PracticalActivity : AppCompatActivity() {
             "not_check_target" to "This item is not a check target for the selected parent part number",
             "match_reset" to "Match Reset",
             "reset_all" to "Reset All",
+            "supply_cycle" to "Supply cycle target",
+            "shopping_elapsed" to "Elapsed time",
+            "cycle_unset" to "Not set",
+            "time_minutes" to " min ",
+            "time_seconds" to " s",
         ),
 
         "km" to mapOf(
@@ -264,7 +280,7 @@ class PracticalActivity : AppCompatActivity() {
             "reset" to "កំណត់ឡើងវិញ",
             "parent_part" to "លេខផលិតផលមេ",
             "back" to "ម៉ឺនុយ",
-            "map" to "ផែនទី",
+            "cycle" to "វដ្ត",
             "standard" to "ស្តង់ដារ",
             "unknown" to "មិនស្គាល់ឈ្មោះ",
             "not_registered" to "មិនបានចុះបញ្ជី",
@@ -283,6 +299,11 @@ class PracticalActivity : AppCompatActivity() {
             "not_check_target" to "ធាតុនេះមិនស្ថិតក្នុងគោលដៅត្រួតពិនិត្យសម្រាប់លេខផលិតផលមេនេះទេ",
             "match_reset" to "ផ្គូផ្គង\nឡើងវិញ",
             "reset_all" to "ទាំងអស់\nឡើងវិញ",
+            "supply_cycle" to "ពេលវេលាគោលដៅសម្រាប់ផ្គត់ផ្គង់",
+            "shopping_elapsed" to "ពេលវេលាដែលបានកន្លងផុត",
+            "cycle_unset" to "មិនទាន់កំណត់",
+            "time_minutes" to " នាទី ",
+            "time_seconds" to " វិនាទី",
         )
     )
 
@@ -349,7 +370,9 @@ class PracticalActivity : AppCompatActivity() {
         binding.backButton.text = t("back")
         binding.resetParentButton.text = t("reset_all")
         binding.resetMatchButton.text = t("match_reset")
-        binding.shelfMapButton.text = t("map")
+        binding.shelfMapButton.text = t("cycle")
+        updateSupplyCycle()
+        updateShoppingElapsed()
 
         binding.parentCodeText.text =
             "${t("parent")}：$parentCode"
@@ -384,6 +407,8 @@ class PracticalActivity : AppCompatActivity() {
 
         private const val REQUEST_CAMERA = 100
         private const val PREFS_NAME = "PracticalActivityPrefs"
+        private const val KEY_PLANNED_PER_HOUR = "planned_per_hour"
+        private const val KEY_MINIMUM_PARTS = "minimum_parts"
         private const val KEY_EXCEL_URI = "selected_excel_uri"
 
         private const val MODE_NAME = "買物"
@@ -411,6 +436,138 @@ class PracticalActivity : AppCompatActivity() {
 
     // 照合成功後の表示リセット
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    // 端末の時刻変更に影響されない時計で計測する
+    private var shoppingStartedAtMs: Long? = null
+    private var stoppedElapsedMs: Long? = null
+
+    private val elapsedRefresh = object : Runnable {
+        override fun run() {
+            updateShoppingElapsed()
+
+            if (shoppingStartedAtMs != null && stoppedElapsedMs == null) {
+                mainHandler.postDelayed(this, 20L)
+            }
+        }
+    }
+
+    private fun updateShoppingElapsed() {
+        val elapsedMs = stoppedElapsedMs ?: shoppingStartedAtMs?.let {
+            SystemClock.elapsedRealtime() - it
+        } ?: 0L
+
+        val centiseconds = elapsedMs / 10L
+        val minutes = centiseconds / 6000L
+        val seconds = centiseconds / 100L % 60L
+        val fraction = centiseconds % 100L
+
+        binding.shoppingElapsedText.text = if (minutes == 0L) {
+            String.format(Locale.JAPAN, "経過秒数  %d.%02d 秒", seconds, fraction)
+        } else {
+            String.format(Locale.JAPAN, "経過秒数  %d分%02d.%02d秒", minutes, seconds, fraction)
+        }
+    }
+
+    private fun toggleShoppingElapsed() {
+        val startedAtMs = shoppingStartedAtMs ?: return
+        val now = SystemClock.elapsedRealtime()
+        val pausedMs = stoppedElapsedMs
+
+        if (pausedMs == null) {
+            stoppedElapsedMs = now - startedAtMs
+            mainHandler.removeCallbacks(elapsedRefresh)
+            updateShoppingElapsed()
+        } else {
+            shoppingStartedAtMs = now - pausedMs
+            stoppedElapsedMs = null
+            mainHandler.removeCallbacks(elapsedRefresh)
+            elapsedRefresh.run()
+        }
+    }
+
+    private fun formatShoppingTime(centiseconds: Long): String {
+        val minutes = centiseconds / 6000L
+        val seconds = centiseconds / 100L % 60L
+        val fraction = centiseconds % 100L
+
+        return if (minutes == 0L) {
+            String.format(
+                Locale.ROOT, "%d.%02d%s",
+                seconds, fraction, t("time_seconds")
+            )
+        } else {
+            String.format(
+                Locale.ROOT, "%d%s%02d.%02d%s",
+                minutes, t("time_minutes"), seconds, fraction, t("time_seconds")
+            )
+        }
+    }
+
+    private fun updateSupplyCycle() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val planned = prefs.getInt(KEY_PLANNED_PER_HOUR, 0)
+        val minimum = prefs.getInt(KEY_MINIMUM_PARTS, 0)
+
+        val value = if (planned > 0 && minimum > 0) {
+            val centiseconds = (minimum * 360_000L + planned / 2L) / planned
+            formatShoppingTime(centiseconds)
+        } else {
+            t("cycle_unset")
+        }
+
+        binding.supplyCycleText.text = "${t("supply_cycle")}  $value"
+    }
+
+
+    private fun showCycleSettings() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            setPadding(padding, 0, padding, 0)
+        }
+        val plannedInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            val saved = prefs.getInt(KEY_PLANNED_PER_HOUR, 0)
+            if (saved > 0) setText(saved.toString())
+        }
+        val minimumInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            val saved = prefs.getInt(KEY_MINIMUM_PARTS, 0)
+            if (saved > 0) setText(saved.toString())
+        }
+        fields.addView(TextView(this).apply { text = "計画生産数（個／時間）" })
+        fields.addView(plannedInput)
+        fields.addView(TextView(this).apply { text = "最小部品数（個）" })
+        fields.addView(minimumInput)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("サイクル設定")
+            .setView(fields)
+            .setNegativeButton("キャンセル", null)
+            .setPositiveButton("保存", null)
+            .create()
+        dialog.show()
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val planned = plannedInput.text.toString().toIntOrNull()
+            val minimum = minimumInput.text.toString().toIntOrNull()
+
+            when {
+                planned == null || planned <= 0 ->
+                    plannedInput.error = "1以上の整数を入力してください"
+                minimum == null || minimum <= 0 ->
+                    minimumInput.error = "1以上の整数を入力してください"
+                else -> {
+                    prefs.edit()
+                        .putInt(KEY_PLANNED_PER_HOUR, planned)
+                        .putInt(KEY_MINIMUM_PARTS, minimum)
+                        .apply()
+                    updateSupplyCycle()
+                    dialog.dismiss()
+                }
+            }
+        }
+    }
 
     private val clearCompletionRunnable = Runnable {
         if (
@@ -448,6 +605,11 @@ class PracticalActivity : AppCompatActivity() {
 
         binding = ActivityPracticalBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        updateSupplyCycle()
+
+        binding.shoppingElapsedText.setOnClickListener {
+            toggleShoppingElapsed()
+        }
 
         // ActivityResultLauncherはonCreate内で登録する
         excelFilePicker = registerForActivityResult(
@@ -617,9 +779,7 @@ class PracticalActivity : AppCompatActivity() {
         }
 
         binding.shelfMapButton.setOnClickListener {
-            startActivity(
-                Intent(this, ShelfMapActivity::class.java)
-            )
+            showCycleSettings()
         }
         updateLanguage()
 
@@ -1293,6 +1453,10 @@ class PracticalActivity : AppCompatActivity() {
         }
 
         parentCode = extractedCode
+        stoppedElapsedMs = null
+        shoppingStartedAtMs = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(elapsedRefresh)
+        elapsedRefresh.run()
 
         selectedChildCode = ""
 
@@ -1983,6 +2147,11 @@ class PracticalActivity : AppCompatActivity() {
 // =========================================================
 
     private fun resetPracticalState() {
+        shoppingStartedAtMs = null
+        stoppedElapsedMs = null
+        mainHandler.removeCallbacks(elapsedRefresh)
+        updateShoppingElapsed()
+
         isScanRequested = false
         isNavigating = false
 
@@ -2202,6 +2371,8 @@ class PracticalActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        mainHandler.removeCallbacks(elapsedRefresh)
+        elapsedRefresh.run()
 
         Log.d(TAG, "onResume: アプリ復帰")
 
@@ -2244,6 +2415,7 @@ class PracticalActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        mainHandler.removeCallbacks(elapsedRefresh)
 
         Log.d(TAG, "onPause: カメラ停止処理開始")
 
@@ -2282,6 +2454,7 @@ class PracticalActivity : AppCompatActivity() {
 // =========================================================
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(elapsedRefresh)
 
         cameraSessionId++
 
