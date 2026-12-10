@@ -299,8 +299,8 @@ class PracticalActivity : AppCompatActivity() {
             "not_check_target" to "ធាតុនេះមិនស្ថិតក្នុងគោលដៅត្រួតពិនិត្យសម្រាប់លេខផលិតផលមេនេះទេ",
             "match_reset" to "ផ្គូផ្គង\nឡើងវិញ",
             "reset_all" to "ទាំងអស់\nឡើងវិញ",
-            "supply_cycle" to "ពេលវេលាគោលដៅសម្រាប់ផ្គត់ផ្គង់",
-            "shopping_elapsed" to "ពេលវេលាដែលបានកន្លងផុត",
+            "supply_cycle" to "ពេលគោលដៅ",
+            "shopping_elapsed" to "ពេលកន្លងផុត",
             "cycle_unset" to "មិនទាន់កំណត់",
             "time_minutes" to " នាទី ",
             "time_seconds" to " វិនាទី",
@@ -456,16 +456,10 @@ class PracticalActivity : AppCompatActivity() {
             SystemClock.elapsedRealtime() - it
         } ?: 0L
 
-        val centiseconds = elapsedMs / 10L
-        val minutes = centiseconds / 6000L
-        val seconds = centiseconds / 100L % 60L
-        val fraction = centiseconds % 100L
+        val label = t("shopping_elapsed")
+        val time = formatShoppingTime(elapsedMs / 10L)
 
-        binding.shoppingElapsedText.text = if (minutes == 0L) {
-            String.format(Locale.JAPAN, "経過秒数  %d.%02d 秒", seconds, fraction)
-        } else {
-            String.format(Locale.JAPAN, "経過秒数  %d分%02d.%02d秒", minutes, seconds, fraction)
-        }
+        binding.shoppingElapsedText.text = "$label  $time"
     }
 
     private fun toggleShoppingElapsed() {
